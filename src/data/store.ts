@@ -7,6 +7,7 @@
 import { nowISO, setClock } from '../domain/clock';
 import type { AuditEntry, DB, User } from '../domain/types';
 import { buildSeed, SCHEMA_VERSION } from './seed';
+import { extendWithM05 } from './seed-workorders';
 
 const KEY = 'tct-gse-demo:db';
 type Listener = () => void;
@@ -20,6 +21,8 @@ function load(): DB {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(KEY) : null;
     if (raw) {
       const parsed = JSON.parse(raw) as DB;
+      // M05 install keeps the user's M01–M04 demo changes: v14 data gains the M05 extension in place.
+      if (parsed.schemaVersion === 14) { extendWithM05(parsed); parsed.schemaVersion = SCHEMA_VERSION; }
       if (parsed.schemaVersion === SCHEMA_VERSION) {
         setClock(parsed.clockMs);
         return parsed;
@@ -102,7 +105,7 @@ export const store = {
   },
 };
 
-const PAD: Record<string, number> = { WO: 3, F: 3, N: 3, AUD: 6, MCP: 5, FU: 3, AP: 3, PV: 4, BRF: 3, RUN: 4, DT: 4, TE: 4, MO: 5, MAP: 4, ASG: 4, TR: 3, OBS: 3, IMP: 3, DQ: 3, RPT: 4, IO: 4, TRG: 3, ESC: 3, EV: 4, COR: 3, CU: 3, PI: 3, EN: 4, PSP: 4, PCM: 4, PXE: 4, PRN: 4 };
+const PAD: Record<string, number> = { WO: 3, F: 3, N: 3, AUD: 6, MCP: 5, FU: 3, AP: 3, PV: 4, BRF: 3, RUN: 4, DT: 4, TE: 4, MO: 5, MAP: 4, ASG: 4, TR: 3, OBS: 3, IMP: 3, DQ: 3, RPT: 4, IO: 4, TRG: 3, ESC: 3, EV: 4, COR: 3, CU: 3, PI: 3, EN: 4, PSP: 4, PCM: 4, PXE: 4, PRN: 4, EVD: 4, LAB: 4, HLD: 3, SUB: 3, QV: 4 };
 export function nextId(d: DB, prefix: string, pad?: number): string {
   d.counters[prefix] = (d.counters[prefix] ?? 0) + 1;
   return `${prefix}-${String(d.counters[prefix]).padStart(pad ?? PAD[prefix] ?? 4, '0')}`;

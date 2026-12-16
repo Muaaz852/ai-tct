@@ -210,11 +210,13 @@ function SiteReadiness({ db }: { db: DB }) {
       <div className="card-h"><h2>Readiness by site</h2><span className="sp cc-links"><a href="#equipment">Equipment</a><a href="#breakdowns">Breakdowns</a><a href="#preventive">Preventive</a></span></div>
       <div className="site-grid">
         {rows.map((r) => (
-          <button key={r.siteId} className="site-card" onClick={() => openDrawer({ type: 'list', title: `Assets at ${siteName(r.siteId)}`, subtitle: 'Snapshot · drill-down', kpi: 'assets:all' })}>
+          // div, not button: SegBar holds its own buttons and buttons cannot nest.
+          <div key={r.siteId} className="site-card" role="button" tabIndex={0} style={{ cursor: 'pointer' }} onClick={() => openDrawer({ type: 'list', title: `Assets at ${siteName(r.siteId)}`, subtitle: 'Snapshot · drill-down', kpi: 'assets:all' })}
+            onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.currentTarget.click(); } }}>
             <span className="sc-top"><b>{siteName(r.siteId)}</b><span className="sc-pct">{fmtPct(r.pct, 0)}</span></span>
             <SegBar counts={r.counts} total={r.total} label={siteName(r.siteId)} />
             <span className="sc-sub">{r.operational} of {r.total} ready · {r.openIncidents} breakdown{r.openIncidents === 1 ? '' : 's'} · {r.openJobs} open jobs</span>
-          </button>))}
+          </div>))}
       </div>
     </section>
   );

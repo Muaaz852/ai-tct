@@ -21,6 +21,7 @@ import { findException, type DraftSpec, type ExceptionItem } from './exceptions'
 import { EQUIPMENT_ACTION_LABEL, equipmentTargetVersion, evaluateEquipment, executeEquipment, isEquipmentAction } from './equipment';
 import { evaluateIncident, executeIncident, INCIDENT_ACTION_LABEL, incidentTargetVersion, isIncidentAction } from './incidents';
 import { evaluatePm, executePm, isPmAction, PM_ACTION_LABEL, pmTargetVersion } from './pm';
+import { evaluateWo, executeWo, isWoAction, WO_ACTION_LABEL, woTargetVersion } from './workorders';
 
 export const PREVIEW_TTL_MS = 10 * 60_000; // real time
 export const ACTION_LABEL: Record<ActionType, string> = {
@@ -33,6 +34,7 @@ export const ACTION_LABEL: Record<ActionType, string> = {
   approve_assignment: 'Approve assignment',
   ...(INCIDENT_ACTION_LABEL as Record<string, string>),
   ...(PM_ACTION_LABEL as Record<string, string>),
+  ...(WO_ACTION_LABEL as Record<string, string>),
   ...(EQUIPMENT_ACTION_LABEL as Record<Exclude<ActionType, 'acknowledge_exception' | 'assign_owner' | 'dismiss_exception' | 'request_follow_up' | 'create_work_order_draft' | 'submit_assignment_proposal' | 'approve_assignment'>, string>),
 };
 const PERM: Partial<Record<ActionType, Permission>> = {
@@ -65,7 +67,8 @@ const roleLabels = (p: Permission) => rolesWith(p).map((r) => ROLES[r].label).jo
 const userName = (db: DB, id?: ID) => db.users.find((u) => u.id === id)?.name ?? id ?? '—';
 const exState = (d: DB, key: string): ExceptionState => (d.exceptionState[key] ??= { key, status: 'New', version: 0 });
 
-export function targetVersion(db: DB, t: PreviewTarget): string {
+export function targetVersion(db: DB, t: PreviewTarget, actionType?: ActionType): string {
+  if (actionType && isWoAction(actionType)) return woTargetVersion(db, t);
   if (['pmInstance', 'pmPolicy', 'pmEnrollment', 'pmProposal', 'pmException'].includes(t.kind)) return pmTargetVersion(db, t);
   if (t.kind === 'asset') return `${equipmentTargetVersion(db, t)}|pm${db.pmEnrollments.filter((e) => e.assetId === t.id).length}`;
   if (['fault', 'correlation', 'escalation', 'customerUpdate'].includes(t.kind)) return incidentTargetVersion(db, t);
@@ -91,6 +94,7 @@ export function duplicateJobFor(db: DB, d: DraftSpec): WorkOrder | undefined {
 
 /** Pure evaluation used by both preview and commit, so the preview is exactly what will happen. */
 export function evaluate(db: DB, user: User, input: PreviewInput) {
+  if (isWoAction(input.actionType)) return { ...evaluateWo(db, user, input), ex: undefined as ExceptionItem | undefined };
   if (isPmAction(input.actionType)) return { ...evaluatePm(db, user, input), ex: undefined as ExceptionItem | undefined };
   if (isIncidentAction(input.actionType)) return { ...evaluateIncident(db, user, input), ex: undefined as ExceptionItem | undefined };
   if (isEquipmentAction(input.actionType)) return { ...evaluateEquipment(db, user, input), ex: undefined as ExceptionItem | undefined };
@@ -218,7 +222,7 @@ export function createPreview(user: User, input: PreviewInput, via: AuditEntry['
       id: nextId(d, 'PV'), actionType: input.actionType, target: input.target, params: input.params ?? {},
       proposedChanges: ev.changes, checks: ev.checks, warnings: ev.warnings, requiredRoles: rolesWith(ev.perm),
       createdBy: user.id, createdAt: nowISO(), expiresAtReal: Date.now() + PREVIEW_TTL_MS,
-      targetVersion: targetVersion(db, input.target), dataVersion: db.dataVersion, status: 'Open',
+      targetVersion: targetVersion(db, input.target, input.actionType), dataVersion: db.dataVersion, status: 'Open',
     };
     d.previews.push(pv);
     if (d.previews.length > 200) d.previews.splice(0, d.previews.length - 200);
@@ -259,17 +263,19 @@ export function commitPreview(user: User, previewId: ID, via: AuditEntry['via'] 
     if (ev.notFound) throw new ActionError('not_found', ev.notFound);
     if (!can(user.role, ev.perm)) throw new ActionError('unauthorized', `${ROLES[user.role].label} cannot ${ACTION_LABEL[pv.actionType].toLowerCase()}. Requires ${roleLabels(ev.perm)}.`);
     if (ev.siteId) { try { assertSite(user, db, ev.siteId); } catch (e) { throw new ActionError('unauthorized', (e as Error).message); } }
-    const nowVersion = targetVersion(db, pv.target);
+    const nowVersion = targetVersion(db, pv.target, pv.actionType);
     if (nowVersion !== pv.targetVersion) throw new ActionError('stale_snapshot', `The target changed after this preview (version ${pv.targetVersion} → ${nowVersion}). Refresh and preview again; nothing was changed.`);
     const failed = ev.checks.find((c) => !c.ok);
     if (failed) {
       const dup = /already|No matching open job|No open follow-up|No proposal|Not already|No equivalent|No existing enrollment|No deferral|No other draft|No active enrollment/.test(failed.label + (failed.detail ?? ''));
+      if (failed.label.startsWith('You are the assigned technician')) throw new ActionError('unauthorized', `${failed.label}: ${failed.detail ?? 'not your job'}`);
       throw new ActionError(dup ? 'duplicate_action' : 'validation', `${failed.label}: ${failed.detail ?? 'check failed'}`);
     }
     if (db.demoFlags.failNextAction) {
       store.meta(user, via, (d) => { d.demoFlags.failNextAction = false; });
       throw new ActionError('connector_unavailable', 'Simulated service failure while saving (demo control). Nothing was changed; you can retry this preview safely.');
     }
+    if (isWoAction(pv.actionType)) return executeWo(user, pv, via);
     if (isPmAction(pv.actionType)) return executePm(user, pv, via);
     if (isIncidentAction(pv.actionType)) return executeIncident(user, pv, via);
     if (isEquipmentAction(pv.actionType)) return executeEquipment(user, pv, via);

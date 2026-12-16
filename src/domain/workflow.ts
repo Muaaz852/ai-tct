@@ -19,6 +19,7 @@ export const WO_TRANSITIONS: Record<WOStatus, { to: WOStatus; roles: RoleId[] }[
     { to: 'In Progress', roles: ['technician', 'supervisor'] },
     { to: 'On Hold', roles: ['technician', 'supervisor'] },
     { to: 'Triaged', roles: ['supervisor'] }, // unassign
+    { to: 'Cancelled', roles: ['supervisor', 'maint_manager'] },
   ],
   'In Progress': [
     { to: 'On Hold', roles: ['technician', 'supervisor'] },
@@ -30,9 +31,10 @@ export const WO_TRANSITIONS: Record<WOStatus, { to: WOStatus; roles: RoleId[] }[
     { to: 'Cancelled', roles: ['supervisor', 'maint_manager'] },
   ],
   'Completed by Technician': [{ to: 'Awaiting Review', roles: ['technician', 'supervisor'] }],
+  // M05: administrative closure by a supervisor/manager, only after a verified review reference (M08 owns technical release).
   'Awaiting Review': [
-    { to: 'Closed', roles: ['quality'] },
-    { to: 'Correction Required', roles: ['quality'] },
+    { to: 'Closed', roles: ['supervisor', 'maint_manager'] },
+    { to: 'Correction Required', roles: ['quality', 'supervisor', 'maint_manager'] },
   ],
   'Correction Required': [{ to: 'In Progress', roles: ['technician', 'supervisor'] }],
   Closed: [],

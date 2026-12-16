@@ -21,6 +21,7 @@ import BdWorkspace from './ui/pages/breakdowns/Workspace';
 import { IncidentActivityPage, RecoveryPage, RepeatFaultsPage, TriagePage } from './ui/pages/breakdowns/Boards';
 import { isReporterOnly } from './ui/pages/breakdowns/common';
 import { PmAutomation, PmCalendar, PmDueBoard, PmEnrollments, PmExceptions, PmHistory, PmOccurrence, PmOverview, PmPolicies } from './ui/pages/preventive';
+import { WoAssigned, WoBlockers, WoBoard, WoHistory, WoList, WoNewJob, WoOverview, WoReviews, WoTemplates, WoWorkspace } from './ui/pages/workorders';
 import { FilterBar, SearchPalette, Sidebar, Topbar } from './ui/shell/Shell';
 import './ui/styles.css';
 
@@ -79,6 +80,21 @@ function preventivePage(sub: string) {
   return <PmOverview />;
 }
 
+function workOrdersPage(sub: string, role: string) {
+  const [a0 = '', b] = sub.split('?')[0].split('/').slice(1).map(decodeURIComponent);
+  const a = a0 === '' && role === 'technician' ? 'assigned' : a0;
+  if (a === '') return <WoOverview />;
+  if (a === 'list') return <WoList />;
+  if (a === 'board') return <WoBoard />;
+  if (a === 'new') return <WoNewJob key={sub} />;
+  if (a === 'assigned') return <WoAssigned />;
+  if (a === 'blockers') return <WoBlockers />;
+  if (a === 'reviews') return <WoReviews />;
+  if (a === 'history') return <WoHistory />;
+  if (a === 'templates') return <WoTemplates />;
+  return <WoWorkspace key={a} id={a.toUpperCase()} tab={b} />;
+}
+
 function App() {
   const { user, collapsed, mobileNav, setMobileNav, closeDrawer, requestAction } = useApp();
   const hash = useHash() || 'operations';
@@ -96,6 +112,7 @@ function App() {
     if (current.id === 'M02') return equipmentPage(sub, user.role === 'technician');
     if (current.id === 'M03') return breakdownsPage(sub, user.role);
     if (current.id === 'M04') return preventivePage(sub);
+    if (current.id === 'M05') return workOrdersPage(sub, user.role);
     if (current.id !== 'M01') return <PendingModule m={current} />;
     if (technician) return <TechnicianHome />;
     if (sub === 'operations-queue') return <QueuePage />;

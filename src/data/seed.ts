@@ -14,13 +14,14 @@ import { DAY, DEMO_EPOCH_MS, HOUR, rel } from '../domain/clock';
 import { assetExtras, extendWithM02, PASSIVE, UNMAPPED_POWERED } from './seed-equipment';
 import { extendWithM03 } from './seed-incidents';
 import { extendWithM04 } from './seed-pm';
+import { extendWithM05 } from './seed-workorders';
 import type {
   Asset, Availability, AutomationRule, AutomationRun, Customer, DB, DowntimeEvent, EquipmentTypeId, Fault, HoldReason, KnowledgeDoc, Notification, Part,
   PartRequest, PMInstance, PMPolicy, PMSchedule, Priority, QualityReview, ServiceRecord, SLAPolicy, Site, StockLevel, Technician, TelemetryEvent, User,
   WOStatus, WOType, WorkOrder,
 } from '../domain/types';
 
-export const SCHEMA_VERSION = 14;
+export const SCHEMA_VERSION = 15;
 
 const sites: Site[] = [
   { id: 'S-A', code: 'DSA', name: 'Demo Site A', region: 'Central region (fictional)', timezone: 'Asia/Riyadh', workshopName: 'Workshop A1' },
@@ -473,10 +474,12 @@ export function buildSeed(realAnchorMs: number): DB {
     assetModels: [], mappings: [], assignments: [], transfers: [], meterObs: [], observations: [], imports: [], dataReviews: [],
     reports: [], incidentObs: [], fleetEvents: [], correlations: [], triage: [], escalationRules: [], escalations: [], customerUpdates: [], partsInquiries: [],
     pmDefs: [], pmEnrollments: [], pmProposals: [], pmCompletions: [], pmExceptions: [], pmRuns: [],
+    woTemplates: [], woTasks: [], woLabor: [], woEvidence: [], woHolds: [], woSubmissions: [],
   };
   extendWithM02(db);
   extendWithM03(db);
   extendWithM04(db);
+  extendWithM05(db);
   return db;
 }
 

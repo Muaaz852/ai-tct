@@ -17,6 +17,7 @@ import { fmtDateTime } from '../../domain/clock';
 import { useApp, useDb, useTick } from '../app-state';
 import { RefChip } from './primitives';
 import { PmParams } from './PmParams';
+import { WoParams } from './WoParams';
 import { ZONES } from '../../data/seed-equipment';
 import { isPassive } from '../../domain/equipment';
 
@@ -246,6 +247,7 @@ function PreviewModal() {
                 <label className="full">Reason (required)<input className="input" value={String(params.reason ?? '')} onChange={(e) => setParams({ ...params, reason: e.target.value })} /></label>
               </div>
             )}
+            {input.actionType.startsWith('wo_') && <WoParams actionType={input.actionType} params={params} setParams={setParams} db={db} targetId={input.target.id} />}
             {input.actionType.startsWith('pm_') && <PmParams actionType={input.actionType} params={params} setParams={setParams} db={db} targetId={input.target.id} />}
             {input.actionType === 'record_incident_closure' && (
               <div className="form-grid"><label className="full">Closure note (required)<input className="input" placeholder="e.g. Released by quality in M08; customer informed" value={String(params.note ?? '')} onChange={(e) => setParams({ ...params, note: e.target.value })} /></label></div>
@@ -286,6 +288,7 @@ function PreviewModal() {
             <CheckCircle2 size={14} /> <b>{result.r.replayed ? 'Already done' : 'Confirmed'}.</b> {result.r.message}
             <div style={{ marginTop: 6, display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
               {/^WO-/.test(result.r.resultRef) && <RefChip r={{ kind: 'workOrder', id: result.r.resultRef }} />}
+              {input.actionType.startsWith('wo_') && /^WO-/.test(result.r.resultRef) && !location.hash.startsWith(`#work-orders/${result.r.resultRef}`) && <a className="btn sm" href={`#work-orders/${result.r.resultRef}`} onClick={() => close(false)}>Open job workspace</a>}
               {/^FU-/.test(result.r.resultRef) && <RefChip r={{ kind: 'followUp', id: result.r.resultRef }} />}
               {/^AP-/.test(result.r.resultRef) && <RefChip r={{ kind: 'proposal', id: result.r.resultRef }} />}
               {pmLink(result.r.resultRef, input) && <a className="btn sm" href={pmLink(result.r.resultRef, input)!} onClick={() => close(false)}>Open in Preventive Maintenance</a>}

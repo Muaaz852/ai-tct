@@ -166,7 +166,7 @@ function WorkOrderDetail({ id }: { id: string }) {
       {props.length > 0 && <><div className="section-l">Assignment proposals</div><ul className="blist">{props.map((p) => <li key={p.id}><RefChip r={{ kind: 'proposal', id: p.id }} /> {techName(db, p.technicianId)} · {p.status}</li>)}</ul></>}
       <div className="section-l">Timeline</div>
       <ul className="blist">{w.history.map((h, i) => <li key={i}>{fmtDateTime(h.at)} · {h.from ? `${h.from} → ` : ''}{h.to} · {userName(db, h.by)}{h.note ? ` · ${h.note}` : ''}</li>)}</ul>
-      <div className="callout"><span>Status changes, evidence and closure are not available from the Command Center: </span><PendingTag module="M05" /></div>
+      <div className="callout"><span>Status changes, tasks, labor, evidence and closure happen in the job workspace. </span><a className="btn sm" href={`#work-orders/${w.id}`}>Open in Work Orders</a></div>
     </>
   );
 }

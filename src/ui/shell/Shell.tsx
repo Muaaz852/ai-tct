@@ -1,3 +1,4 @@
+import { woTabsFor } from '../pages/workorders/common';
 import {
   AlertOctagon, BarChart3, Bell, Bot, Building2, CalendarCheck, CalendarClock, CalendarRange, ChevronDown, ClipboardList, FlaskConical, Globe, HardHat, Languages,
   LayoutDashboard, Layers, Users, Wrench, Menu, Moon, Package, PanelLeftClose, PanelLeftOpen, Plug, Radar, RotateCcw, Search, Settings, ShieldCheck, Sparkles, Sun, Truck, Workflow,
@@ -30,8 +31,8 @@ const GROUP_ICON: Record<string, ReactNode> = {
 };
 
 const SECTIONS: { label: string; labelAr: string; ids: ModuleId[] }[] = [
-  { label: 'Workspace', labelAr: 'مساحة العمل', ids: ['M01', 'M02', 'M03', 'M04'] },
-  { label: 'Coming soon', labelAr: 'قريباً', ids: ['M05', 'M06', 'M07', 'M08', 'M09', 'M10', 'M11', 'M12', 'M13', 'M15', 'M16', 'M17', 'M18'] },
+  { label: 'Workspace', labelAr: 'مساحة العمل', ids: ['M01', 'M02', 'M03', 'M04', 'M05'] },
+  { label: 'Coming soon', labelAr: 'قريباً', ids: ['M06', 'M07', 'M08', 'M09', 'M10', 'M11', 'M12', 'M13', 'M15', 'M16', 'M17', 'M18'] },
 ];
 
 export function Sidebar({ current, sub }: { current: ModuleDef; sub: string }) {
@@ -64,7 +65,7 @@ export function Sidebar({ current, sub }: { current: ModuleDef; sub: string }) {
             <div className="nav-body" hidden={!open && !collapsed}>
             {items.map((m) => (
               <div key={m.id}>
-                <a href={`#${m.route}`} className="nav-item" aria-current={m.id === current.id && (m.id === 'M01' ? sub === 'operations' : m.id === 'M02' ? !/^equipment\/(new|models|documents|import|exceptions|lookup)$/.test(sub) : m.id === 'M03' ? !/^breakdowns\/(new|events|triage|recovery|repeat-faults|activity)$/.test(sub) : m.id === 'M04' ? sub === 'preventive' : true) ? 'page' : undefined} title={`${m.id} ${m.title}${m.status === 'pending' ? ' (planned)' : ''}`} onClick={() => setMobileNav(false)}>
+                <a href={`#${m.route}`} className="nav-item" aria-current={m.id === current.id && (m.id === 'M01' ? sub === 'operations' : m.id === 'M02' ? !/^equipment\/(new|models|documents|import|exceptions|lookup)$/.test(sub) : m.id === 'M03' ? !/^breakdowns\/(new|events|triage|recovery|repeat-faults|activity)$/.test(sub) : m.id === 'M04' ? sub === 'preventive' : m.id === 'M05' ? sub === 'work-orders' : true) ? 'page' : undefined} title={`${m.id} ${m.title}${m.status === 'pending' ? ' (planned)' : ''}`} onClick={() => setMobileNav(false)}>
                   {ICONS[m.id]}<span className="lbl">{ar ? m.navAr : m.nav}</span>{m.status === 'pending' ? <span className="pend">{m.id}</span> : <span className="live-dot" title="Implemented">Live</span>}
                 </a>
                 {m.id === 'M02' && current.id === 'M02' && user.role !== 'technician' && (
@@ -85,6 +86,13 @@ export function Sidebar({ current, sub }: { current: ModuleDef; sub: string }) {
                   <div className="subnav">
                     {[['preventive/policies', 'Policies'], ['preventive/enrollments', 'Enrollments'], ['preventive/due', 'Due board'], ['preventive/calendar', 'Calendar'], ['preventive/history', 'Service history'], ['preventive/exceptions', 'Exceptions & approvals'], ['preventive/automation', 'Automation']].map(([r, l]) => (
                       <a key={r} href={`#${r}`} className="nav-item sub" aria-current={sub.startsWith(r) ? 'page' : undefined} onClick={() => setMobileNav(false)}><span className="lbl">{l}</span></a>
+                    ))}
+                  </div>
+                )}
+                {m.id === 'M05' && current.id === 'M05' && (
+                  <div className="subnav">
+                    {woTabsFor(user.role).filter((t) => t.route !== 'work-orders').map((t) => (
+                      <a key={t.route} href={`#${t.route}`} className="nav-item sub" aria-current={sub.split('?')[0] === t.route ? 'page' : undefined} onClick={() => setMobileNav(false)}><span className="lbl">{t.label}</span></a>
                     ))}
                   </div>
                 )}

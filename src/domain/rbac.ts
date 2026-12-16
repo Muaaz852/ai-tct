@@ -19,7 +19,7 @@ export const MODULE_ACCESS: Record<RoleId, ModuleId[]> = {
   maint_manager: [...ALL_INTERNAL, 'M07'],
   supervisor: ['M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M07', 'M08', 'M09', 'M10', 'M12', 'M13', 'M14', 'M15', 'M16'],
   planner: ['M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M09', 'M12', 'M13', 'M14'],
-  technician: ['M01', 'M07', 'M02', 'M03', 'M04', 'M14'],
+  technician: ['M01', 'M05', 'M07', 'M02', 'M03', 'M04', 'M14'],
   storekeeper: ['M01', 'M02', 'M03', 'M04', 'M05', 'M09', 'M13', 'M14'],
   quality: ['M01', 'M02', 'M03', 'M04', 'M05', 'M08', 'M13', 'M14'],
   customer: ['M11', 'M03'],
@@ -75,7 +75,18 @@ export type Permission =
   | 'pm.acknowledge'
   | 'pm.deferral.request'
   | 'pm.completion.record'
-  | 'pm.evaluate';
+  | 'pm.evaluate'
+  | 'wo.read'
+  | 'wo.triage'
+  | 'wo.assign'
+  | 'wo.execute'
+  | 'wo.hold'
+  | 'wo.parts.request'
+  | 'wo.parts.fulfil'
+  | 'wo.review.correct'
+  | 'wo.review.fixture'
+  | 'wo.close'
+  | 'wo.cancel';
 
 const PERMS: Record<Permission, RoleId[]> = {
   'briefing.generate': ['ops_manager', 'maint_manager', 'supervisor', 'planner'],
@@ -129,6 +140,18 @@ const PERMS: Record<Permission, RoleId[]> = {
   'pm.deferral.request': ['maint_manager', 'supervisor', 'planner'],
   'pm.completion.record': ['maint_manager', 'quality'],
   'pm.evaluate': ['ops_manager', 'maint_manager', 'supervisor', 'planner', 'admin'],
+  // M05 work order management (technicians are further limited to their own assigned jobs)
+  'wo.read': ['ops_manager', 'maint_manager', 'supervisor', 'planner', 'technician', 'storekeeper', 'quality'],
+  'wo.triage': ['maint_manager', 'supervisor', 'planner'],
+  'wo.assign': ['maint_manager', 'supervisor'],
+  'wo.execute': ['technician', 'supervisor'],
+  'wo.hold': ['technician', 'supervisor', 'maint_manager'],
+  'wo.parts.request': ['technician', 'supervisor', 'planner', 'maint_manager'],
+  'wo.parts.fulfil': ['storekeeper'],
+  'wo.review.correct': ['quality', 'supervisor', 'maint_manager'],
+  'wo.review.fixture': ['quality'],
+  'wo.close': ['supervisor', 'maint_manager'],
+  'wo.cancel': ['supervisor', 'maint_manager'],
 };
 
 export function can(role: RoleId, perm: Permission): boolean {

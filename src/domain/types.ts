@@ -488,6 +488,98 @@ export interface WorkOrder {
   version: number;
   origin: 'Manual' | 'AI draft (approved)' | 'Automation' | 'Seed';
   history: { at: ISO; from: WOStatus | null; to: WOStatus; by: ID; note?: string }[];
+  // ---- M05 extensions (optional so M01–M04 records stay valid) ----
+  source?: WOSource;
+  serviceRequestId?: ID;
+  reworkOf?: ID; // follow-up / rework of a previous job
+  originalReport?: string; // immutable source text
+  scope?: string; // approved service scope
+  templateId?: ID; // bound template (exact revision in the id)
+  distinctScopeReason?: string; // justification when another open job covers the same source
+  assignmentHistory?: { at: ISO; technicianId: ID; by: ID; reason?: string; slotStart?: ISO }[];
+  closure?: { at: ISO; by: ID; reviewRef: ID; note: string };
+}
+
+export type WOSource = 'Manual request' | 'Incident' | 'PM occurrence' | 'Service request' | 'Inspection' | 'Follow-up';
+/** Approved, versioned job template (synthetic demo fixture; never OEM repair steps). */
+export interface WOTemplate {
+  id: ID; // code@revision
+  code: string;
+  revision: string;
+  name: string;
+  woTypes: WOType[];
+  typeIds: (EquipmentTypeId | 'ALL')[];
+  state: 'Approved (demo)' | 'Draft' | 'Superseded';
+  kbRef: string; // knowledge chunk the template is derived from
+  tasks: { label: string; required: boolean; evidence: boolean }[];
+}
+export interface WOTask {
+  id: ID;
+  workOrderId: ID;
+  order: number;
+  label: string;
+  templateId: ID;
+  required: boolean;
+  evidenceRequired: boolean;
+  status: 'Open' | 'Done' | 'Not applicable' | 'Reopened';
+  note?: string;
+  completedBy?: ID;
+  completedAt?: ISO;
+}
+export interface WOLabor {
+  id: ID;
+  workOrderId: ID;
+  technicianId: ID;
+  start: ISO;
+  end: ISO;
+  minutes: number;
+  category: 'Repair' | 'Diagnosis' | 'Travel' | 'Waiting';
+  source: 'Technician entry' | 'Supervisor entry' | 'Seed';
+  note?: string;
+  status: 'Valid' | 'Superseded';
+  correctionOf?: ID;
+  correctionReason?: string;
+  createdBy: ID;
+  createdAt: ISO;
+}
+export interface WOEvidence {
+  id: ID;
+  workOrderId: ID;
+  taskId?: ID;
+  kind: 'Note' | 'Photo (synthetic demo)' | 'Measurement' | 'Voice note (manual transcript)';
+  label: string;
+  text?: string;
+  authorId: ID;
+  at: ISO;
+  synthetic: true;
+}
+export interface WOHold {
+  id: ID;
+  workOrderId: ID;
+  reason: HoldReason;
+  note: string;
+  ownerUserId: ID;
+  openedAt: ISO;
+  nextReviewAt?: ISO;
+  resolvedAt?: ISO;
+  resolution?: string;
+}
+export interface WOSubmission {
+  id: ID;
+  workOrderId: ID;
+  version: number;
+  submittedAt: ISO;
+  submittedBy: ID;
+  tasksDone: number;
+  tasksRequired: number;
+  evidenceIds: ID[];
+  laborMinutes: number;
+  outcome: 'Pending' | 'Correction requested' | 'Verified (demo fixture)';
+  decidedBy?: ID;
+  decidedAt?: ISO;
+  reason?: string;
+  reopenedTaskIds?: ID[];
+  verificationRef?: ID; // QV-… (demo fixture, not an M08 release)
 }
 
 export interface DowntimeEvent {
@@ -712,8 +804,11 @@ export interface PartRequest {
   partId: ID;
   siteId: ID;
   qty: number;
-  status: 'Requested' | 'Reserved' | 'Issued' | 'Short' | 'Purchase requested';
+  status: 'Requested' | 'Reserved' | 'Issued' | 'Short' | 'Purchase requested' | 'Released';
   requestedAt: ISO;
+  requestedBy?: ID;
+  reason?: string;
+  fixtureNote?: string; // synthetic M09 receipt
   expectedAt?: ISO;
 }
 
@@ -898,7 +993,9 @@ export type ActionType = 'create_work_order_draft' | 'acknowledge_exception' | '
   | 'confirm_triage' | 'acknowledge_incident' | 'assign_incident_owner' | 'request_incident_info' | 'create_corrective_job' | 'link_existing_job'
   | 'confirm_correlation' | 'dispose_incident' | 'record_incident_closure' | 'acknowledge_escalation' | 'approve_customer_update' | 'draft_parts_inquiry'
   | 'pm_create_policy_draft' | 'pm_submit_policy' | 'pm_review_policy' | 'pm_confirm_enrollment' | 'pm_approve_enrollment' | 'pm_transition_enrollment' | 'pm_create_job_draft'
-  | 'pm_plan_slot' | 'pm_decide_slot' | 'pm_acknowledge' | 'pm_request_followup' | 'pm_request_deferral' | 'pm_decide_deferral' | 'pm_ack_exception' | 'pm_parts_inquiry';
+  | 'pm_plan_slot' | 'pm_decide_slot' | 'pm_acknowledge' | 'pm_request_followup' | 'pm_request_deferral' | 'pm_decide_deferral' | 'pm_ack_exception' | 'pm_parts_inquiry'
+  | 'wo_create_draft' | 'wo_triage' | 'wo_assign' | 'wo_start' | 'wo_hold' | 'wo_resume' | 'wo_part_request' | 'wo_fulfil_part' | 'wo_submit'
+  | 'wo_request_correction' | 'wo_review_fixture' | 'wo_close' | 'wo_cancel';
 export interface ActionPreviewRecord {
   id: ID;
   actionType: ActionType;
@@ -1079,6 +1176,12 @@ export interface DB {
   pmCompletions: PMCompletion[];
   pmExceptions: PMException[];
   pmRuns: PMRun[];
+  woTemplates: WOTemplate[];
+  woTasks: WOTask[];
+  woLabor: WOLabor[];
+  woEvidence: WOEvidence[];
+  woHolds: WOHold[];
+  woSubmissions: WOSubmission[];
   counters: Record<string, number>;
   idempotency: Record<string, { at: ISO; resultRef: string }>;
 }

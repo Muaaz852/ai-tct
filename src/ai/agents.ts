@@ -19,6 +19,7 @@ import { invoke, type ScopeArgs } from './mcp';
 import { askEquipment } from './equipment-copilot';
 import { askIncidents } from './incident-copilot';
 import { askPm } from './pm-copilot';
+import { askWorkOrders } from './wo-copilot';
 
 export const AGENTS: Record<AgentId, { name: string; role: string }> = {
   operations: { name: 'Operations Agent', role: 'Briefing, exception grouping, reasoning and action suggestions' },
@@ -205,6 +206,10 @@ export const SUPPORTED_QUESTIONS = [
   'Draft an update for the customer on F-103.',
   'Show the next service requirement for GPU-018 and explain why it is overdue.',
   "Prepare next week's preventive maintenance plan.",
+  'Create a corrective work order for the GPU-024 breakdown.',
+  'What is holding WO-021, and what can I do?',
+  'Check the evidence on WO-024 before review.',
+  'Generate a service report for WO-026.',
 ];
 
 export function askCopilot(user: User, question: string, s: Scope, ctx: { exceptionKey?: string } = {}): CopilotAnswer {
@@ -229,6 +234,10 @@ export function askCopilot(user: User, question: string, s: Scope, ctx: { except
       summary: 'I cannot release equipment, and the Command Center has no release action. Only an authorized quality reviewer can release an asset, through the controlled review workflow (M08, not yet built).',
       citations: kb.ok ? kb.data.hits.slice(0, 1).map((h: any) => h.chunk.id) : ['KB-QA-003@1#1'], limitations: ['Dashboard acknowledgement is not a release.'] };
   }
+
+  // M05 work order intents (draft, blocker, evidence, report)
+  const woAns = askWorkOrders(user, q, { base, call, assetId, woId, denied });
+  if (woAns) return woAns;
 
   // M04 preventive maintenance intents
   const pmAns = askPm(user, q, { base, call, assetId, siteId, denied });
