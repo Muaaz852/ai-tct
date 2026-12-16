@@ -1,3 +1,4 @@
+import { inScope } from '../domain/rbac';
 /**
  * M05 MCP tools (simulated transport, same contracts as M01–M04). Reads apply
  * object-level scope (site, customer, technician's own jobs) before returning
@@ -68,7 +69,7 @@ export const WO_TOOLS: ToolDef[] = [
     summarize: (r) => `${r.laborMinutes} min labor` },
   { name: 'get_job_parts', mode: 'read', permission: 'wo.read', input: 'job_id', output: 'Requirements, reservation/issue refs and blocker status', description: 'Part requests for a job with read-only stock at the site.',
     run: (db, user, a: { jobId: string }) => { const w = jobGuard(db, user, a.jobId); const h = openHold(db, w.id); return { jobId: w.id, hold: h ? { id: h.id, reason: h.reason, note: h.note, owner: h.ownerUserId, openedAt: h.openedAt, nextReviewAt: h.nextReviewAt } : null,
-      requests: partsOf(db, w.id).map((p) => { const s = db.stock.find((x) => x.partId === p.partId && x.siteId === p.siteId); const other = db.stock.filter((x) => x.partId === p.partId && x.siteId !== p.siteId && x.onHand - x.reserved > 0).map((x) => `${x.siteId}: ${x.onHand - x.reserved}`);
+      requests: partsOf(db, w.id).map((p) => { const s = db.stock.find((x) => x.partId === p.partId && x.siteId === p.siteId); const other = db.stock.filter((x) => x.partId === p.partId && x.siteId !== p.siteId && inScope(user, db, x.siteId) && x.onHand - x.reserved > 0).map((x) => `${x.siteId}: ${x.onHand - x.reserved}`);
         return { id: p.id, partId: p.partId, name: db.parts.find((x) => x.id === p.partId)?.name, qty: p.qty, status: p.status, siteAvailable: s ? s.onHand - s.reserved : 0, otherSites: other, receipt: p.fixtureNote ?? null }; }) }; },
     summarize: (r) => `${r.requests.length} request(s)${r.hold ? `, hold ${r.hold.reason}` : ''}` },
   { name: 'get_job_review', mode: 'read', permission: 'wo.read', input: 'job_id', output: 'Pending or verified downstream reference; gaps', description: 'Review state and gaps. There is no release tool.',

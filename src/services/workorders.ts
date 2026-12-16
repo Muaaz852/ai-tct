@@ -120,6 +120,7 @@ export function evaluateWo(db: DB, user: User, input: EvalInput): WoEval {
       if (mode === 'reserve') checks.push({ label: 'Stock available at the job site', ok: avail(db, pr.siteId, pr.partId) >= pr.qty, detail: `${avail(db, pr.siteId, pr.partId)} available, ${pr.qty} needed` });
       if (mode === 'transfer') {
         const from = str(p.fromSiteId);
+        checks.push({ label: 'Source site is inside your scope', ok: !!from && inScope(user, db, from), detail: from || 'Choose a source site' });
         checks.push({ label: 'Source site differs and has stock', ok: !!from && from !== pr.siteId && avail(db, from, pr.partId) >= pr.qty, detail: from ? `${avail(db, from, pr.partId)} available at ${db.sites.find((s) => s.id === from)?.name}` : 'Choose a source site' });
       }
       changes.push(mode === 'short' ? `${pr.id}: ${pr.status} → Short (no stock change; the job blocker stays)` : mode === 'transfer' ? `Synthetic inter-site transfer of ${pr.qty} from ${p.fromSiteId} to ${pr.siteId}, then reserve. Total stock unchanged; nothing goes negative.` : `Reserve ${pr.qty} at ${pr.siteId}. On-hand unchanged; reserved +${pr.qty}.`);
