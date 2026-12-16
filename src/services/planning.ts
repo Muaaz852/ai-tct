@@ -110,6 +110,8 @@ export function evaluatePlan(db: DB, user: User, input: EvalInput): PlanEval {
       const pl = db.plans.find((x) => x.id === tg.id);
       if (!pl) { notFound = `Plan ${tg.id} does not exist.`; break; }
       checks.push({ label: 'Plan is pending approval', ok: pl.status === 'Pending approval', detail: pl.status });
+      checks.push({ label: 'Plan sites inside your scope', ok: pl.siteIds.every((s) => inScope(user, db, s)), detail: pl.siteIds.join(', ') });
+      siteId = pl.siteIds[0];
       if (input.actionType === 'plan_reject') {
         checks.push({ label: 'Reason recorded', ok: str(p.note).length >= 5, detail: str(p.note) || 'Reason required (5+ characters)' });
         changes.push(`${pl.id} → Rejected. Current published plan unchanged.`);

@@ -95,6 +95,12 @@ export const PLAN_TOOLS: ToolDef[] = [
   { name: 'get_schedule_activity', mode: 'read', permission: 'plan.read', input: 'job_id?', output: 'Plan versions, slot history and audit entries in scope', description: 'Authorized change history.',
     run: (db, user, a: { jobId?: string }) => { if (a.jobId) jobGuard(db, user, a.jobId); const sites = siteScope(user, db);
       const slots = db.planSlots.filter((s) => (!a.jobId || s.workOrderId === a.jobId.toUpperCase()) && sites.includes(db.workOrders.find((w) => w.id === s.workOrderId)!.siteId) && (user.role !== 'technician' || s.technicianIds.includes(user.technicianId!)));
-      return { slots, audit: db.audit.filter((x) => ['plan', 'planSlot', 'rosterException'].includes(x.entity) || (x.entity === 'workOrder' && /Schedule|scheduled/.test(x.action) && slots.some((s) => s.workOrderId === x.entityId))).slice(-30) }; },
+      const techs = new Set(visibleTechs(db, user).map((t) => t.id));
+      const visible = (x: (typeof db.audit)[number]) =>
+        x.entity === 'plan' ? user.role !== 'technician' && !!db.plans.find((p) => p.id === x.entityId)?.siteIds.some((s) => sites.includes(s))
+        : x.entity === 'rosterException' ? techs.has(db.rosterExceptions.find((r) => r.id === x.entityId)?.technicianId ?? '')
+        : x.entity === 'planSlot' ? slots.some((s) => s.id === x.entityId)
+        : x.entity === 'workOrder' && /Schedule|scheduled/.test(x.action) && slots.some((s) => s.workOrderId === x.entityId);
+      return { slots, audit: db.audit.filter(visible).slice(-30) }; },
     summarize: (r) => `${r.slots.length} slot record(s)` },
 ];

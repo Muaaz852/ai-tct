@@ -188,6 +188,11 @@ describe('M06 MCP, RAG and Copilot', () => {
     expect(ros.ok && (ros.data.entries as any[]).every((e) => e.technicianId === 'T-03')).toBe(true);
     expect(invoke(u('U-TEC'), 'get_technician_capacity', { technicianId: 'T-01' }).ok).toBe(false);
     expect(invoke(u('U-SUP-B'), 'get_candidate_eligibility', { jobId: 'WO-014' }).ok).toBe(false);
+    // another site's supervisor can neither reject nor see the audit trail of a Site C plan
+    const planId = (prop as any).data.resultRef;
+    expect(failed(pv('U-SUP-B', 'plan_reject', planId, { note: 'Not my site to reject' }, 'plan'))).toContain('Plan sites inside your scope');
+    const act = invoke(u('U-SUP-B'), 'get_schedule_activity', {});
+    expect(act.ok && (act.data.audit as any[]).some((a) => a.entityId === planId)).toBe(false);
   });
   it('AC31/AC32: current policy cited; superseded and restricted excluded', () => {
     const r = invoke(u('U-PLN'), 'query_planning_knowledge', { query: 'overtime extend shift roster' });

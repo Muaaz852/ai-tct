@@ -125,7 +125,12 @@ export function PlanHistory() {
   const sites = siteScope(user, db);
   const plans = [...db.plans].filter((p) => p.siteIds.some((s) => sites.includes(s))).reverse();
   const slots = [...db.planSlots].filter((s) => sites.includes(db.workOrders.find((w) => w.id === s.workOrderId)!.siteId)).reverse().slice(0, 40);
-  const audit = db.audit.filter((a) => ['plan', 'planSlot', 'rosterException'].includes(a.entity) || /Schedule changed|Job scheduled/.test(a.action)).slice(-25).reverse();
+  const inSites = (woId?: string) => sites.includes(db.workOrders.find((w) => w.id === woId)?.siteId ?? '');
+  const audit = db.audit.filter((a) =>
+    a.entity === 'plan' ? !!db.plans.find((p) => p.id === a.entityId)?.siteIds.some((s) => sites.includes(s))
+    : a.entity === 'planSlot' ? inSites(db.planSlots.find((s) => s.id === a.entityId)?.workOrderId)
+    : a.entity === 'rosterException' ? sites.includes(db.technicians.find((t) => t.id === db.rosterExceptions.find((r) => r.id === a.entityId)?.technicianId)?.siteId ?? '')
+    : /Schedule changed|Job scheduled/.test(a.action) && inSites(a.entityId)).slice(-25).reverse();
   return (
     <div className="page eq bd">
       <PageTitle icon={<History size={20} strokeWidth={1.5} />} title={`${plans.length} plan versions`} sub="Every published, rejected and superseded version is kept with its approver and time."
