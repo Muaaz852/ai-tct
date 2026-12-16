@@ -10,6 +10,7 @@ import { ActionError } from '../../services/errors';
 import { can, canAccessModule, ROLES, siteScope } from '../../domain/rbac';
 import type { ModuleId } from '../../domain/types';
 import { MODULES, type ModuleDef } from '../../modules/registry';
+import { assetVisible } from '../../domain/equipment';
 import { demoFleetEvents, ingestFleetEvent, markNotificationsRead } from '../../services/operations';
 import { useApp, useDb, useTick } from '../app-state';
 
@@ -269,10 +270,11 @@ export function SearchPalette() {
     const t = q.trim().toLowerCase();
     if (!t) return [];
     const out: { kind: any; id: string; label: string; sub: string }[] = [];
-    for (const a of db.assets) if (sites.includes(a.siteId) && `${a.id} ${a.model} ${a.serial}`.toLowerCase().includes(t)) out.push({ kind: 'asset', id: a.id, label: a.id, sub: `${a.model} · ${a.availability}` });
-    for (const w of db.workOrders) if (sites.includes(w.siteId) && `${w.id} ${w.title} ${w.assetId}`.toLowerCase().includes(t)) out.push({ kind: 'workOrder', id: w.id, label: w.id, sub: `${w.title} · ${w.status}` });
-    for (const x of db.technicians) if (sites.includes(x.siteId) && x.name.toLowerCase().includes(t)) out.push({ kind: 'technician', id: x.id, label: x.name, sub: `${x.grade} · ${x.shift}` });
-    for (const c of db.customers) if (c.name.toLowerCase().includes(t)) out.push({ kind: 'customer', id: c.id, label: c.name, sub: c.type });
+    const isCust = user.role === 'customer';
+    for (const a of db.assets) if (assetVisible(db, user, a) && `${a.id} ${a.model} ${a.serial}`.toLowerCase().includes(t)) out.push({ kind: 'asset', id: a.id, label: a.id, sub: `${a.model} · ${a.availability}` });
+    for (const w of db.workOrders) if (sites.includes(w.siteId) && (!isCust || w.customerId === user.customerScope) && (user.role !== 'technician' || w.assignedTechnicianId === user.technicianId) && `${w.id} ${w.title} ${w.assetId}`.toLowerCase().includes(t)) out.push({ kind: 'workOrder', id: w.id, label: w.id, sub: `${w.title} · ${w.status}` });
+    for (const x of db.technicians) if (!isCust && sites.includes(x.siteId) && x.name.toLowerCase().includes(t)) out.push({ kind: 'technician', id: x.id, label: x.name, sub: `${x.grade} · ${x.shift}` });
+    for (const c of db.customers) if ((!isCust || c.id === user.customerScope) && c.name.toLowerCase().includes(t)) out.push({ kind: 'customer', id: c.id, label: c.name, sub: c.type });
     for (const d of db.knowledge) if (d.audience.includes(user.role) && `${d.id} ${d.title}`.toLowerCase().includes(t)) out.push({ kind: 'knowledge', id: d.chunks[0].id, label: `${d.id} rev ${d.revision}`, sub: `${d.title} · ${d.status}` });
     return out.slice(0, 30);
   }, [q, db, user.id]);

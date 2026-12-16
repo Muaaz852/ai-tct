@@ -188,6 +188,7 @@ export function evaluate(db: DB, user: User, input: PreviewInput) {
       const ap = db.proposals.find((x) => x.id === input.target.id)!;
       const tech = db.technicians.find((t) => t.id === ap.technicianId)!;
       checks.push({ label: 'Proposal awaiting approval', ok: ap.status === 'Awaiting approval', detail: ap.status });
+      checks.push({ label: 'Approver is not the proposer', ok: ap.proposedBy !== user.id, detail: ap.proposedBy === user.id ? 'Separation of duties: another authorized user must approve' : undefined });
       checks.push({ label: 'Job still unassigned', ok: ['Draft', 'Triaged'].includes(wo!.status) && !wo!.assignedTechnicianId, detail: `${wo!.id} is ${wo!.status}` });
       const c = candidatesFor(db, wo!).find((x) => x.tech.id === tech.id)!;
       checks.push({ label: 'Technician still eligible', ok: c.eligible, detail: c.eligible ? tech.name : c.reasons.join('; ') });

@@ -269,6 +269,7 @@ export function evaluatePm(db: DB, user: User, input: EvalInput): PmEval {
     case 'pm_decide_slot': {
       const o = db.pmInstances.find((i) => i.id === prop!.occurrenceId)!;
       checks.push({ label: 'Proposal awaiting approval', ok: prop!.status === 'Awaiting approval', detail: prop!.status });
+      checks.push({ label: 'Decider is not the proposer', ok: prop!.createdBy !== user.id, detail: prop!.createdBy === user.id ? 'Separation of duties: another authorized user must decide' : undefined });
       checks.push({ label: 'Occurrence still open', ok: o.status === 'Scheduled', detail: o.status });
       if (prop!.technicianId) {
         const a = db.assets.find((x) => x.id === o.assetId)!;
@@ -305,6 +306,7 @@ export function evaluatePm(db: DB, user: User, input: EvalInput): PmEval {
     }
     case 'pm_decide_deferral': {
       checks.push({ label: 'Deferral request is open', ok: pex!.kind === 'Deferral request' && pex!.status === 'Open', detail: `${pex!.kind} ${pex!.status}` });
+      checks.push({ label: 'Decider is not the requester', ok: pex!.requestedBy !== user.id, detail: pex!.requestedBy === user.id ? 'Separation of duties: another authorized user must decide' : undefined });
       if (p.decision !== 'Reject') checks.push({ label: 'Decision note recorded', ok: String(p.note ?? '').trim().length >= 5 });
       changes.push(p.decision === 'Reject' ? 'Reject the request; occurrence unchanged.' : 'Route to the policy change process. The due target and overdue status are NOT changed by this decision.');
       break;
