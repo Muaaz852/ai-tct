@@ -7,6 +7,7 @@
  * Provider: SIMULATED (deterministic templates over tool results). A live model
  * would receive the same tool results and citations server-side.
  */
+import { askMobile } from './mobile-copilot';
 import { fmtDateTime, fmtDuration, isoDay, nowISO, nowMs } from '../domain/clock';
 import { fmtPct, type Scope } from '../domain/metrics';
 import { ROLES } from '../domain/rbac';
@@ -235,6 +236,10 @@ export function askCopilot(user: User, question: string, s: Scope, ctx: { except
       summary: 'I cannot release equipment, and the Command Center has no release action. Only an authorized quality reviewer can release an asset, through the controlled review workflow (M08, not yet built).',
       citations: kb.ok ? kb.data.hits.slice(0, 1).map((h: any) => h.chunk.id) : ['KB-QA-003@1#1'], limitations: ['Dashboard acknowledgement is not a release.'] };
   }
+
+  // M07 mobile intents (technician field work, customer request status)
+  const mob = askMobile(user, q, { base, call, woId, denied });
+  if (mob) return mob;
 
   // M06 planning intents (candidates, what-if plan, conflicts, capacity, policy)
   const planAns = askPlanning(user, q, { base, call, woId, denied });

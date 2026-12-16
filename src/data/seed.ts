@@ -16,13 +16,14 @@ import { extendWithM03 } from './seed-incidents';
 import { extendWithM04 } from './seed-pm';
 import { extendWithM05 } from './seed-workorders';
 import { extendWithM06 } from './seed-planning';
+import { extendWithM07 } from './seed-mobile';
 import type {
   Asset, Availability, AutomationRule, AutomationRun, Customer, DB, DowntimeEvent, EquipmentTypeId, Fault, HoldReason, KnowledgeDoc, Notification, Part,
   PartRequest, PMInstance, PMPolicy, PMSchedule, Priority, QualityReview, ServiceRecord, SLAPolicy, Site, StockLevel, Technician, TelemetryEvent, User,
   WOStatus, WOType, WorkOrder,
 } from '../domain/types';
 
-export const SCHEMA_VERSION = 16;
+export const SCHEMA_VERSION = 17;
 
 const sites: Site[] = [
   { id: 'S-A', code: 'DSA', name: 'Demo Site A', region: 'Central region (fictional)', timezone: 'Asia/Riyadh', workshopName: 'Workshop A1' },
@@ -483,6 +484,7 @@ export function buildSeed(realAnchorMs: number): DB {
   extendWithM04(db);
   extendWithM05(db);
   extendWithM06(db);
+  extendWithM07(db);
   return db;
 }
 

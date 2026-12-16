@@ -160,7 +160,7 @@ export function TechnicianHome() {
   return (
     <div className="page">
       <PageHead over="My work · technician view (limited)" title={`${mine.length} job${mine.length === 1 ? '' : 's'} assigned to you`} />
-      <div className="callout">You see only your own assigned work and its equipment. The general queue, approvals and release are not available to technicians. Job execution moves to the Mobile Workspace (M07).</div>
+      <div className="callout">You see only your own assigned work and its equipment. The general queue, approvals and release are not available to technicians. Job execution is in the <a href="#technicians">Mobile Workspace</a>.</div>
       {mine.length === 0 ? <Empty>No jobs assigned.</Empty> : mine.map((w) => (
         <button key={w.id} className="card job-card" onClick={() => openDrawer({ type: 'record', ref: { kind: 'workOrder', id: w.id } })}>
           <div className="card-h"><b className="mono">{w.id}</b><WOBadge s={w.status} /><span className="sp faint">{w.priority}</span></div>

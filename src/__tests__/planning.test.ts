@@ -186,7 +186,7 @@ describe('M06 MCP, RAG and Copilot', () => {
     if (!denied.ok) expect(denied.error.code).toBe('unauthorized');
     const ros = invoke(u('U-TEC'), 'list_roster', {});
     expect(ros.ok && (ros.data.entries as any[]).every((e) => e.technicianId === 'T-03')).toBe(true);
-    expect(invoke(u('U-TEC'), 'get_technician_capacity', { technicianId: 'T-01' }).ok).toBe(false);
+    expect(invoke(u('U-TEC'), 'get_roster_capacity', { technicianId: 'T-01' }).ok).toBe(false);
     expect(invoke(u('U-SUP-B'), 'get_candidate_eligibility', { jobId: 'WO-014' }).ok).toBe(false);
     // another site's supervisor can neither reject nor see the audit trail of a Site C plan
     const planId = (prop as any).data.resultRef;

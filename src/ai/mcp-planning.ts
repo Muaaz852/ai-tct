@@ -45,7 +45,7 @@ export const PLAN_TOOLS: ToolDef[] = [
     run: (db, user, a: { from?: string; to?: string }) => { const [f, t] = win(a); const ids = new Set(visibleTechs(db, user).map((x) => x.id));
       return { from: new Date(f).toISOString(), to: new Date(t).toISOString(), entries: db.rosters.filter((r) => ids.has(r.technicianId) && ms(r.end) > f && ms(r.start) < t), exceptions: db.rosterExceptions.filter((x) => ids.has(x.technicianId)) }; },
     summarize: (r) => `${r.entries.length} roster entries` },
-  { name: 'get_technician_capacity', mode: 'read', permission: 'plan.read', input: 'technician_id, from?, to?', output: 'Net roster, booked, remaining and load (N/A when no roster)', description: 'Roster minus breaks/absence; published slots only.',
+  { name: 'get_roster_capacity', mode: 'read', permission: 'plan.read', input: 'technician_id, from?, to?', output: 'Net roster, booked, remaining and load (N/A when no roster)', description: 'Roster minus breaks/absence; published slots only.',
     run: (db, user, a: { technicianId: string; from?: string; to?: string }) => { const t = techGuard(db, user, a.technicianId); const w = a.from ? win(a) : today(); return { technicianId: t.id, ...capacityOf(db, t.id, w), loadPct: capacityOf(db, t.id, w).loadPct ?? 'N/A' }; },
     summarize: (r) => `${r.bookedMin}/${r.netMin} min` },
   { name: 'get_candidate_eligibility', mode: 'read', permission: 'plan.read', input: 'job_id, start, technician_id?', output: 'Hard-constraint results per candidate with evidence; ranking is a labeled heuristic', description: 'Deterministic eligibility at a proposed start.',

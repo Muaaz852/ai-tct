@@ -18,11 +18,11 @@ export const MODULE_ACCESS: Record<RoleId, ModuleId[]> = {
   ops_manager: ALL_INTERNAL,
   maint_manager: [...ALL_INTERNAL, 'M07'],
   supervisor: ['M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M07', 'M08', 'M09', 'M10', 'M12', 'M13', 'M14', 'M15', 'M16'],
-  planner: ['M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M09', 'M12', 'M13', 'M14'],
+  planner: ['M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M07', 'M09', 'M12', 'M13', 'M14'],
   technician: ['M01', 'M05', 'M06', 'M07', 'M02', 'M03', 'M04', 'M14'],
-  storekeeper: ['M01', 'M02', 'M03', 'M04', 'M05', 'M09', 'M13', 'M14'],
-  quality: ['M01', 'M02', 'M03', 'M04', 'M05', 'M08', 'M13', 'M14'],
-  customer: ['M11', 'M03'],
+  storekeeper: ['M01', 'M02', 'M03', 'M04', 'M05', 'M07', 'M09', 'M13', 'M14'],
+  quality: ['M01', 'M02', 'M03', 'M04', 'M05', 'M07', 'M08', 'M13', 'M14'],
+  customer: ['M11', 'M03', 'M07'],
   admin: ['M01', 'M13', 'M14', 'M16', 'M17', 'M18'],
 };
 
@@ -64,6 +64,8 @@ export type Permission =
   | 'roster.request'
   | 'roster.approve'
   | 'schedule.ack'
+  | 'mobile.use'
+  | 'customer.portal'
   | 'observation.record'
   | 'asset.lookup'
   | 'incident.report'
@@ -165,6 +167,8 @@ const PERMS: Record<Permission, RoleId[]> = {
   'roster.request': ['technician', 'supervisor', 'planner', 'maint_manager'],
   'roster.approve': ['supervisor', 'maint_manager'],
   'schedule.ack': ['technician'],
+  'mobile.use': ['ops_manager', 'maint_manager', 'supervisor', 'planner', 'technician', 'storekeeper', 'quality', 'customer'],
+  'customer.portal': ['customer'],
 };
 
 export function can(role: RoleId, perm: Permission): boolean {

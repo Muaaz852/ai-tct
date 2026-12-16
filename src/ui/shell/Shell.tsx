@@ -1,3 +1,5 @@
+import { inboxFor } from '../../domain/mobile';
+import { signOutClear } from '../../services/mobile';
 import { woTabsFor } from '../pages/workorders/common';
 import { plTabsFor } from '../pages/planning/common';
 import {
@@ -32,8 +34,8 @@ const GROUP_ICON: Record<string, ReactNode> = {
 };
 
 const SECTIONS: { label: string; labelAr: string; ids: ModuleId[] }[] = [
-  { label: 'Workspace', labelAr: 'مساحة العمل', ids: ['M01', 'M02', 'M03', 'M04', 'M05', 'M06'] },
-  { label: 'Coming soon', labelAr: 'قريباً', ids: ['M07', 'M08', 'M09', 'M10', 'M11', 'M12', 'M13', 'M15', 'M16', 'M17', 'M18'] },
+  { label: 'Workspace', labelAr: 'مساحة العمل', ids: ['M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M07'] },
+  { label: 'Coming soon', labelAr: 'قريباً', ids: ['M08', 'M09', 'M10', 'M11', 'M12', 'M13', 'M15', 'M16', 'M17', 'M18'] },
 ];
 
 export function Sidebar({ current, sub }: { current: ModuleDef; sub: string }) {
@@ -147,8 +149,7 @@ export function Topbar({ current }: { current: ModuleDef }) {
   const [menu, setMenu] = useState<'' | 'role' | 'notes' | 'demo'>('');
   const ref = useRef<HTMLDivElement>(null);
   useOutside(ref, () => setMenu(''));
-  const sites = siteScope(user, db);
-  const notes = db.notifications.filter((n) => n.toRole === user.role && (!n.toSiteId || sites.includes(n.toSiteId))).sort((a, b) => b.at.localeCompare(a.at));
+  const notes = inboxFor(db, user);
   const unread = notes.filter((n) => !n.read).length;
   const now = nowISO();
 
@@ -220,7 +221,7 @@ export function Topbar({ current }: { current: ModuleDef }) {
             <div className="menu" style={{ maxHeight: '70vh', overflowY: 'auto' }}>
               <div className="m-h">Demo role switcher · not real authentication</div>
               {db.users.map((u) => (
-                <button key={u.id} className="mi" onClick={() => { set({ userId: u.id }); app.closeDrawer(); setMenu(''); app.toast('info', `Now viewing as ${u.name} (${ROLES[u.role].label}).`); }} style={u.id === user.id ? { background: 'var(--accent-soft)' } : undefined}>
+                <button key={u.id} className="mi" onClick={() => { signOutClear(user.id); set({ userId: u.id }); app.closeDrawer(); setMenu(''); app.toast('info', `Now viewing as ${u.name} (${ROLES[u.role].label}).`); }} style={u.id === user.id ? { background: 'var(--accent-soft)' } : undefined}>
                   {u.name}<small>{u.title} · {u.siteScope === 'all' ? 'All sites' : u.siteScope.join(', ')}</small>
                 </button>
               ))}

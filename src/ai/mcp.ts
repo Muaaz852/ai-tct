@@ -26,6 +26,7 @@ import { INCIDENT_TOOLS } from './mcp-incidents';
 import { PM_TOOLS } from './mcp-pm';
 import { WO_TOOLS } from './mcp-workorders';
 import { PLAN_TOOLS } from './mcp-planning';
+import { MOBILE_TOOLS } from './mcp-mobile';
 
 export type ToolMode = 'read' | 'preview' | 'commit';
 export interface ToolDef {
@@ -221,7 +222,7 @@ const TOOLS: ToolDef[] = [
   })),
 ];
 // M02 equipment tools share the same registry, permission checks and audit trace.
-TOOLS.push(...EQUIPMENT_TOOLS, ...INCIDENT_TOOLS, ...PM_TOOLS, ...WO_TOOLS, ...PLAN_TOOLS);
+TOOLS.push(...EQUIPMENT_TOOLS, ...INCIDENT_TOOLS, ...PM_TOOLS, ...WO_TOOLS, ...PLAN_TOOLS, ...MOBILE_TOOLS);
 
 export const toolCatalog = () => TOOLS.map(({ name, mode, description, permission, input, output }) => ({ name, mode, description, permission, input, output }));
 

@@ -9,6 +9,7 @@ import type { AuditEntry, DB, User } from '../domain/types';
 import { buildSeed, SCHEMA_VERSION } from './seed';
 import { extendWithM05 } from './seed-workorders';
 import { extendWithM06 } from './seed-planning';
+import { extendWithM07 } from './seed-mobile';
 
 const KEY = 'tct-gse-demo:db';
 type Listener = () => void;
@@ -24,7 +25,8 @@ function load(): DB {
       const parsed = JSON.parse(raw) as DB;
       // M05 install keeps the user's M01–M04 demo changes: v14 data gains the M05 extension in place.
       if (parsed.schemaVersion === 14) { extendWithM05(parsed); parsed.schemaVersion = 15; }
-      if (parsed.schemaVersion === 15) { setClock(parsed.clockMs); extendWithM06(parsed); parsed.schemaVersion = SCHEMA_VERSION; }
+      if (parsed.schemaVersion === 15) { setClock(parsed.clockMs); extendWithM06(parsed); parsed.schemaVersion = 16; }
+      if (parsed.schemaVersion === 16) { setClock(parsed.clockMs); extendWithM07(parsed); parsed.schemaVersion = SCHEMA_VERSION; }
       if (parsed.schemaVersion === SCHEMA_VERSION) {
         setClock(parsed.clockMs);
         return parsed;

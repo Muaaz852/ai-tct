@@ -80,7 +80,7 @@ export function askPlanning(user: User, q: string, c: Ctx): CopilotAnswer | null
 
   const tech = l.match(/\bt-?(\d{2})\b/);
   if (tech && /(capacity|load|utili[sz]ation|free|booked)/.test(l)) {
-    const r = call('get_technician_capacity', { technicianId: `T-${tech[1]}` }, 'planning');
+    const r = call('get_roster_capacity', { technicianId: `T-${tech[1]}` }, 'planning');
     if (!r.ok) return denied('plan_capacity', 'planning', r.error.message);
     const d = r.data;
     return { ...base, intent: 'plan_capacity', agent: 'planning', status: 'answered', citations: [], actions: [], facts: [],
