@@ -22,6 +22,7 @@ import { EQUIPMENT_ACTION_LABEL, equipmentTargetVersion, evaluateEquipment, exec
 import { evaluateIncident, executeIncident, INCIDENT_ACTION_LABEL, incidentTargetVersion, isIncidentAction } from './incidents';
 import { evaluatePm, executePm, isPmAction, PM_ACTION_LABEL, pmTargetVersion } from './pm';
 import { evaluateWo, executeWo, isWoAction, WO_ACTION_LABEL, woTargetVersion } from './workorders';
+import { bookSlot, defaultSlot, evaluatePlan, executePlan, isPlanAction, PLAN_ACTION_LABEL, planTargetVersion } from './planning';
 
 export const PREVIEW_TTL_MS = 10 * 60_000; // real time
 export const ACTION_LABEL: Record<ActionType, string> = {
@@ -35,6 +36,7 @@ export const ACTION_LABEL: Record<ActionType, string> = {
   ...(INCIDENT_ACTION_LABEL as Record<string, string>),
   ...(PM_ACTION_LABEL as Record<string, string>),
   ...(WO_ACTION_LABEL as Record<string, string>),
+  ...(PLAN_ACTION_LABEL as Record<string, string>),
   ...(EQUIPMENT_ACTION_LABEL as Record<Exclude<ActionType, 'acknowledge_exception' | 'assign_owner' | 'dismiss_exception' | 'request_follow_up' | 'create_work_order_draft' | 'submit_assignment_proposal' | 'approve_assignment'>, string>),
 };
 const PERM: Partial<Record<ActionType, Permission>> = {
@@ -69,6 +71,7 @@ const exState = (d: DB, key: string): ExceptionState => (d.exceptionState[key] ?
 
 export function targetVersion(db: DB, t: PreviewTarget, actionType?: ActionType): string {
   if (actionType && isWoAction(actionType)) return woTargetVersion(db, t);
+  if (actionType && isPlanAction(actionType)) return planTargetVersion(db, t);
   if (['pmInstance', 'pmPolicy', 'pmEnrollment', 'pmProposal', 'pmException'].includes(t.kind)) return pmTargetVersion(db, t);
   if (t.kind === 'asset') return `${equipmentTargetVersion(db, t)}|pm${db.pmEnrollments.filter((e) => e.assetId === t.id).length}`;
   if (['fault', 'correlation', 'escalation', 'customerUpdate'].includes(t.kind)) return incidentTargetVersion(db, t);
@@ -95,6 +98,7 @@ export function duplicateJobFor(db: DB, d: DraftSpec): WorkOrder | undefined {
 /** Pure evaluation used by both preview and commit, so the preview is exactly what will happen. */
 export function evaluate(db: DB, user: User, input: PreviewInput) {
   if (isWoAction(input.actionType)) return { ...evaluateWo(db, user, input), ex: undefined as ExceptionItem | undefined };
+  if (isPlanAction(input.actionType)) return { ...evaluatePlan(db, user, input), ex: undefined as ExceptionItem | undefined };
   if (isPmAction(input.actionType)) return { ...evaluatePm(db, user, input), ex: undefined as ExceptionItem | undefined };
   if (isIncidentAction(input.actionType)) return { ...evaluateIncident(db, user, input), ex: undefined as ExceptionItem | undefined };
   if (isEquipmentAction(input.actionType)) return { ...evaluateEquipment(db, user, input), ex: undefined as ExceptionItem | undefined };
@@ -276,6 +280,7 @@ export function commitPreview(user: User, previewId: ID, via: AuditEntry['via'] 
       throw new ActionError('connector_unavailable', 'Simulated service failure while saving (demo control). Nothing was changed; you can retry this preview safely.');
     }
     if (isWoAction(pv.actionType)) return executeWo(user, pv, via);
+    if (isPlanAction(pv.actionType)) return executePlan(user, pv, via);
     if (isPmAction(pv.actionType)) return executePm(user, pv, via);
     if (isIncidentAction(pv.actionType)) return executeIncident(user, pv, via);
     if (isEquipmentAction(pv.actionType)) return executeEquipment(user, pv, via);
@@ -379,6 +384,7 @@ function execute(user: User, pv: ActionPreviewRecord, ev: ReturnType<typeof eval
         wo.status = 'Assigned';
         wo.assignedTechnicianId = tech.id;
         wo.scheduledStart = new Date(nowMs() + 30 * MIN).toISOString();
+        bookSlot(d, wo, [tech.id], wo.scheduledStart, defaultSlot(d, wo, tech.id, wo.scheduledStart), user.id);
         wo.version++;
         ap.status = 'Approved'; ap.decidedBy = user.id; ap.decidedAt = nowISO();
         audit({ action: 'Assignment approved', entity: 'workOrder', entityId: wo.id, detail: `${tech.name} assigned via ${ap.id}`, before, after: 'Assigned' });

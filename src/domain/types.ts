@@ -995,7 +995,8 @@ export type ActionType = 'create_work_order_draft' | 'acknowledge_exception' | '
   | 'pm_create_policy_draft' | 'pm_submit_policy' | 'pm_review_policy' | 'pm_confirm_enrollment' | 'pm_approve_enrollment' | 'pm_transition_enrollment' | 'pm_create_job_draft'
   | 'pm_plan_slot' | 'pm_decide_slot' | 'pm_acknowledge' | 'pm_request_followup' | 'pm_request_deferral' | 'pm_decide_deferral' | 'pm_ack_exception' | 'pm_parts_inquiry'
   | 'wo_create_draft' | 'wo_triage' | 'wo_assign' | 'wo_start' | 'wo_hold' | 'wo_resume' | 'wo_part_request' | 'wo_fulfil_part' | 'wo_submit'
-  | 'wo_request_correction' | 'wo_review_fixture' | 'wo_close' | 'wo_cancel';
+  | 'wo_request_correction' | 'wo_review_fixture' | 'wo_close' | 'wo_cancel'
+  | 'plan_slot_change' | 'plan_propose' | 'plan_publish' | 'plan_reject' | 'roster_exception_request' | 'roster_exception_decide' | 'schedule_ack';
 export interface ActionPreviewRecord {
   id: ID;
   actionType: ActionType;
@@ -1061,7 +1062,10 @@ export type RecordKind =
   | 'pmProposal'
   | 'pmException'
   | 'pmRun'
-  | 'pmCompletion';
+  | 'pmCompletion'
+  | 'plan'
+  | 'planSlot'
+  | 'rosterException';
 
 export type ModuleId =
   | 'M01' | 'M02' | 'M03' | 'M04' | 'M05' | 'M06' | 'M07' | 'M08' | 'M09'
@@ -1182,6 +1186,34 @@ export interface DB {
   woEvidence: WOEvidence[];
   woHolds: WOHold[];
   woSubmissions: WOSubmission[];
+  // M06 planning and scheduling
+  rosters: RosterEntry[];
+  quals: Qualification[];
+  planResources: PlanResource[];
+  jobReqs: JobRequirement[];
+  planSlots: PlanSlot[];
+  plans: PlanVersion[];
+  rosterExceptions: RosterException[];
+  scheduleAcks: ScheduleAck[];
   counters: Record<string, number>;
   idempotency: Record<string, { at: ISO; resultRef: string }>;
 }
+
+// ---------- M06 planning and scheduling ----------
+export interface Interval { start: ISO; end: ISO }
+/** Effective-dated roster entry. Intervals are half-open [start, end). Breaks pause work; they are not bookable. */
+export interface RosterEntry { id: ID; technicianId: ID; siteId: ID; start: ISO; end: ISO; breaks: Interval[]; state: 'Working' | 'Off' | 'Leave' | 'Training'; source: string; version: number }
+/** Synthetic qualification record. Only Verified and unexpired records make a technician eligible. */
+export interface Qualification { id: ID; technicianId: ID; capability: EquipmentTypeId; label: string; status: 'Verified' | 'Unverified'; effectiveFrom: ISO; expiresAt?: ISO; source: string }
+export interface PlanResource { id: ID; siteId: ID; name: string; type: 'Workshop bay'; capacity: number; compatibleTypes: EquipmentTypeId[]; holds: (Interval & { reason: string })[]; source: string; version: number }
+export interface JobRequirement { workOrderId: ID; headcount?: number; resourceType?: 'Workshop bay'; accessKnown?: boolean; note?: string; source: string }
+export interface PlanSlot { id: ID; workOrderId: ID; technicianIds: ID[]; start: ISO; end: ISO; resourceId?: ID; status: 'Published' | 'Superseded' | 'Cancelled'; planId: ID; createdAt: ISO; createdBy: ID; version: number }
+export interface PlanChange { workOrderId: ID; kind: 'assign' | 'move' | 'unassign'; technicianIds: ID[]; start?: ISO; end?: ISO; resourceId?: ID; beforeSlotId?: ID; reason?: string; dueWarning?: string }
+export interface PlanVersion {
+  id: ID; title: string; siteIds: ID[]; horizonStart: ISO; horizonEnd: ISO;
+  status: 'Pending approval' | 'Published' | 'Rejected' | 'Superseded';
+  mode: 'Manual' | 'Heuristic plan (demo)'; createdBy: ID; createdAt: ISO; changes: PlanChange[]; skipped: { workOrderId: ID; reason: string }[];
+  decidedBy?: ID; decidedAt?: ISO; decisionNote?: string; slotIds?: ID[];
+}
+export interface RosterException { id: ID; technicianId: ID; start: ISO; end: ISO; kind: 'Absence' | 'Leave' | 'Training' | 'Restricted access'; reason: string; status: 'Requested' | 'Approved' | 'Rejected'; requestedBy: ID; requestedAt: ISO; decidedBy?: ID; decidedAt?: ISO; decisionNote?: string }
+export interface ScheduleAck { id: ID; slotId: ID; workOrderId: ID; technicianId: ID; at: ISO; kind: 'Acknowledged' | 'Conflict reported'; note?: string }

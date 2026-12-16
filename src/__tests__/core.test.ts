@@ -362,7 +362,7 @@ describe('AI: RAG, briefing, copilot', () => {
     expect(askCopilot(sup, 'What preventive maintenance is overdue today?', ALL).summary).toMatch(/Two PM instances are overdue and four are due today/);
     expect(askCopilot(sup, 'Which jobs are blocked by spare parts?', ALL).summary).toMatch(/Two jobs/);
     const cand = askCopilot(sup, 'Which technicians are qualified and available for WO-014?', ALL);
-    expect(cand.actions[0]?.params?.technicianId).toBe('T-11');
+    expect(cand.actions[0]?.params?.technicianIds).toEqual(['T-11']); // M06 planning answers candidate questions with a slot preview
     expect(askCopilot(u('U-SUP-A'), 'Show pending quality reviews at Demo Site B.', A).status).toBe('denied');
     expect(askCopilot(u('U-SUP-B'), 'Show pending quality reviews at Demo Site B.', { ...ALL, siteIds: ['S-B'] }).status).toBe('answered');
     expect(askCopilot(sup, 'What is the weather tomorrow?', ALL).status).toBe('unsupported');

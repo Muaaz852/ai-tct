@@ -20,6 +20,7 @@ import { askEquipment } from './equipment-copilot';
 import { askIncidents } from './incident-copilot';
 import { askPm } from './pm-copilot';
 import { askWorkOrders } from './wo-copilot';
+import { askPlanning } from './plan-copilot';
 
 export const AGENTS: Record<AgentId, { name: string; role: string }> = {
   operations: { name: 'Operations Agent', role: 'Briefing, exception grouping, reasoning and action suggestions' },
@@ -234,6 +235,10 @@ export function askCopilot(user: User, question: string, s: Scope, ctx: { except
       summary: 'I cannot release equipment, and the Command Center has no release action. Only an authorized quality reviewer can release an asset, through the controlled review workflow (M08, not yet built).',
       citations: kb.ok ? kb.data.hits.slice(0, 1).map((h: any) => h.chunk.id) : ['KB-QA-003@1#1'], limitations: ['Dashboard acknowledgement is not a release.'] };
   }
+
+  // M06 planning intents (candidates, what-if plan, conflicts, capacity, policy)
+  const planAns = askPlanning(user, q, { base, call, woId, denied });
+  if (planAns) return planAns;
 
   // M05 work order intents (draft, blocker, evidence, report)
   const woAns = askWorkOrders(user, q, { base, call, assetId, woId, denied });

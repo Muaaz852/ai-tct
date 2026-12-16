@@ -1223,3 +1223,6 @@ a.btn, a.btn:hover { text-decoration: none; }
 .tour-cmp div { display: flex; justify-content: space-between; } .tour-cmp b { color: #c9a063; font-family: var(--font-mono); }
 @media (max-width: 640px) { .tour { inset-inline: 12px; width: auto; bottom: 12px; } }
 .nav-body .subnav { display: none; }
+
+/* M06 planning */
+@media (max-width: 900px) { .pl-split { grid-template-columns: 1fr !important; } }

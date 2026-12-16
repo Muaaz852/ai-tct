@@ -20,6 +20,8 @@ import { tasksFromTemplate } from '../data/seed-workorders';
 import { ActionError } from './errors';
 import type { Receipt } from './operations';
 import { recordVerifiedCompletion } from './pm';
+import { bookSlot, defaultSlot } from './planning';
+import { liveSlots, overlaps } from '../domain/planning';
 
 export const WO_ACTIONS: ActionType[] = ['wo_create_draft', 'wo_triage', 'wo_assign', 'wo_start', 'wo_hold', 'wo_resume', 'wo_part_request', 'wo_fulfil_part', 'wo_submit', 'wo_request_correction', 'wo_review_fixture', 'wo_close', 'wo_cancel'];
 export const isWoAction = (t: ActionType) => WO_ACTIONS.includes(t);
@@ -162,6 +164,9 @@ export function evaluateWo(db: DB, user: User, input: EvalInput): WoEval {
           const c = candidatesFor(db, w).find((x) => x.tech.id === tech.id)!;
           checks.push({ label: 'Eligible: site, skill, shift, certification', ok: c.eligible, detail: c.eligible ? `${tech.name}, ${tech.grade}` : c.reasons.join('; ') });
           warnings.push(...c.warnings);
+          const st = p.slotStart ? ms(String(p.slotStart)) : nowMs() + 30 * MIN;
+          const clash = liveSlots(db).find((s) => s.workOrderId !== w.id && s.technicianIds.includes(tech.id) && overlaps([ms(s.start), ms(s.end)], [st, ms(defaultSlot(db, w, tech.id, new Date(st).toISOString()))]));
+          if (clash) warnings.push(`${tech.name} already has a planned slot for ${clash.workOrderId} at this time. It will show in Planning conflicts; use Planning to pick a free slot.`);
           if (reassign) {
             checks.push({ label: 'Different technician', ok: tech.id !== w.assignedTechnicianId, detail: `Currently ${techName(db, w.assignedTechnicianId)}` });
             checks.push({ label: 'Reassignment reason recorded', ok: str(p.reason).length >= 5, detail: str(p.reason) || 'Reason required (5+ characters)' });
@@ -368,6 +373,7 @@ export function executeWo(user: User, pv: ActionPreviewRecord, via: AuditEntry['
         if (x.status === 'Triaged') move(x, 'Assigned', user.id, `Assigned to ${tech.name}`);
         else { x.history.push({ at: nowISO(), from: x.status, to: x.status, by: user.id, note: `Reassigned ${techName(d, prev)} → ${tech.name}: ${str(p.reason)}` }); x.version++; }
         x.assignedTechnicianId = tech.id; x.scheduledStart = slot;
+        bookSlot(d, x, [tech.id], slot, defaultSlot(d, x, tech.id, slot), user.id);
         (x.assignmentHistory ??= []).push({ at: nowISO(), technicianId: tech.id, by: user.id, reason: str(p.reason) || undefined, slotStart: slot });
         for (const ap of d.proposals.filter((y) => y.workOrderId === x.id && y.status === 'Awaiting approval')) { ap.status = 'Rejected'; ap.decidedBy = user.id; ap.decidedAt = nowISO(); }
         notify(d, 'technician', x.siteId, `Job assigned: ${x.id}`, `${tech.name}: ${x.title} on ${x.assetId}.`, x.id, `wo-assign:${x.id}:${tech.id}`, 'AR-29');

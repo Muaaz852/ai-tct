@@ -19,7 +19,7 @@ export const MODULE_ACCESS: Record<RoleId, ModuleId[]> = {
   maint_manager: [...ALL_INTERNAL, 'M07'],
   supervisor: ['M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M07', 'M08', 'M09', 'M10', 'M12', 'M13', 'M14', 'M15', 'M16'],
   planner: ['M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M09', 'M12', 'M13', 'M14'],
-  technician: ['M01', 'M05', 'M07', 'M02', 'M03', 'M04', 'M14'],
+  technician: ['M01', 'M05', 'M06', 'M07', 'M02', 'M03', 'M04', 'M14'],
   storekeeper: ['M01', 'M02', 'M03', 'M04', 'M05', 'M09', 'M13', 'M14'],
   quality: ['M01', 'M02', 'M03', 'M04', 'M05', 'M08', 'M13', 'M14'],
   customer: ['M11', 'M03'],
@@ -58,6 +58,12 @@ export type Permission =
   | 'import.preview'
   | 'import.commit'
   | 'mapping.confirm'
+  | 'plan.read'
+  | 'plan.propose'
+  | 'plan.publish'
+  | 'roster.request'
+  | 'roster.approve'
+  | 'schedule.ack'
   | 'observation.record'
   | 'asset.lookup'
   | 'incident.report'
@@ -152,6 +158,13 @@ const PERMS: Record<Permission, RoleId[]> = {
   'wo.review.fixture': ['quality'],
   'wo.close': ['supervisor', 'maint_manager'],
   'wo.cancel': ['supervisor', 'maint_manager'],
+  // M06 planning and scheduling (technicians see and acknowledge only their own slots)
+  'plan.read': ['ops_manager', 'maint_manager', 'supervisor', 'planner', 'technician', 'admin'],
+  'plan.propose': ['planner', 'supervisor', 'maint_manager'],
+  'plan.publish': ['supervisor', 'maint_manager'],
+  'roster.request': ['technician', 'supervisor', 'planner', 'maint_manager'],
+  'roster.approve': ['supervisor', 'maint_manager'],
+  'schedule.ack': ['technician'],
 };
 
 export function can(role: RoleId, perm: Permission): boolean {

@@ -21,6 +21,7 @@ import BdWorkspace from './ui/pages/breakdowns/Workspace';
 import { IncidentActivityPage, RecoveryPage, RepeatFaultsPage, TriagePage } from './ui/pages/breakdowns/Boards';
 import { isReporterOnly } from './ui/pages/breakdowns/common';
 import { PmAutomation, PmCalendar, PmDueBoard, PmEnrollments, PmExceptions, PmHistory, PmOccurrence, PmOverview, PmPolicies } from './ui/pages/preventive';
+import { PlanAssistant, PlanCalendar, PlanConflicts, PlanDispatch, PlanHistory, PlanMyShift, PlanOverview, PlanResources, PlanRoster } from './ui/pages/planning';
 import { WoAssigned, WoBlockers, WoBoard, WoHistory, WoList, WoNewJob, WoOverview, WoReviews, WoTemplates, WoWorkspace } from './ui/pages/workorders';
 import { FilterBar, SearchPalette, Sidebar, Topbar } from './ui/shell/Shell';
 import './ui/styles.css';
@@ -95,6 +96,20 @@ function workOrdersPage(sub: string, role: string) {
   return <WoWorkspace key={a} id={a.toUpperCase()} tab={b} />;
 }
 
+function planningPage(sub: string, role: string) {
+  const a0 = sub.split('?')[0].split('/')[1] ?? '';
+  const a = a0 === '' && role === 'technician' ? 'my-shift' : a0;
+  if (a === 'dispatch') return <PlanDispatch />;
+  if (a === 'calendar') return <PlanCalendar />;
+  if (a === 'roster') return <PlanRoster />;
+  if (a === 'resources') return <PlanResources />;
+  if (a === 'assistant') return <PlanAssistant />;
+  if (a === 'conflicts') return <PlanConflicts />;
+  if (a === 'my-shift') return <PlanMyShift />;
+  if (a === 'history') return <PlanHistory />;
+  return <PlanOverview />;
+}
+
 function App() {
   const { user, collapsed, mobileNav, setMobileNav, closeDrawer, requestAction } = useApp();
   const hash = useHash() || 'operations';
@@ -113,6 +128,7 @@ function App() {
     if (current.id === 'M03') return breakdownsPage(sub, user.role);
     if (current.id === 'M04') return preventivePage(sub);
     if (current.id === 'M05') return workOrdersPage(sub, user.role);
+    if (current.id === 'M06') return planningPage(sub, user.role);
     if (current.id !== 'M01') return <PendingModule m={current} />;
     if (technician) return <TechnicianHome />;
     if (sub === 'operations-queue') return <QueuePage />;
