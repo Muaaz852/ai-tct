@@ -1,0 +1,167 @@
+import type { ModuleId, RoleId, User, DB, ID } from './types';
+
+export const ROLES: Record<RoleId, { label: string; summary: string }> = {
+  ops_manager: { label: 'Operations Manager', summary: 'Readiness, cross-site performance, exceptions, service commitments, operational approvals.' },
+  maint_manager: { label: 'Maintenance Manager', summary: 'Backlog, service policies, resources, costs, quality and planning oversight.' },
+  supervisor: { label: 'Maintenance Supervisor', summary: 'Triage, work orders, assignment, escalation and approved actions within delegated authority.' },
+  planner: { label: 'Maintenance Planner', summary: 'Preventive schedules, resource availability, conflicts and planned work.' },
+  technician: { label: 'Technician', summary: 'Assigned jobs, asset history, approved knowledge, checklists, evidence and submission.' },
+  storekeeper: { label: 'Storekeeper / Procurement', summary: 'Stock, reservations, issues, returns and purchase requests.' },
+  quality: { label: 'Quality / Release Reviewer', summary: 'Evidence review, deviations, required checks, rejection or authorized release.' },
+  customer: { label: 'Customer / Operator', summary: 'Own equipment, service requests, agreed status and reports only.' },
+  admin: { label: 'System Administrator', summary: 'Users, scopes, policies, integrations and audit. No technical release authority.' },
+};
+
+const ALL_INTERNAL: ModuleId[] = ['M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M08', 'M09', 'M10', 'M12', 'M13', 'M14', 'M15', 'M16', 'M17'];
+
+export const MODULE_ACCESS: Record<RoleId, ModuleId[]> = {
+  ops_manager: ALL_INTERNAL,
+  maint_manager: [...ALL_INTERNAL, 'M07'],
+  supervisor: ['M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M07', 'M08', 'M09', 'M10', 'M12', 'M13', 'M14', 'M15', 'M16'],
+  planner: ['M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M09', 'M12', 'M13', 'M14'],
+  technician: ['M01', 'M07', 'M02', 'M03', 'M04', 'M14'],
+  storekeeper: ['M01', 'M02', 'M03', 'M04', 'M05', 'M09', 'M13', 'M14'],
+  quality: ['M01', 'M02', 'M03', 'M04', 'M05', 'M08', 'M13', 'M14'],
+  customer: ['M11', 'M03'],
+  admin: ['M01', 'M13', 'M14', 'M16', 'M17', 'M18'],
+};
+
+/** Discrete permissions checked by domain services and MCP tools alike. */
+export type Permission =
+  | 'briefing.generate'
+  | 'exception.acknowledge'
+  | 'exception.assignOwner'
+  | 'exception.dismiss'
+  | 'followup.request'
+  | 'notify.escalate'
+  | 'wo.createDraft'
+  | 'wo.createPmDraft'
+  | 'assignment.propose'
+  | 'assignment.approve'
+  | 'equipment.release'
+  | 'fleet.replay'
+  | 'demo.reset'
+  | 'metrics.read'
+  | 'records.read'
+  | 'knowledge.read'
+  | 'asset.register'
+  | 'asset.activate'
+  | 'asset.edit'
+  | 'asset.editIdentity'
+  | 'asset.transfer.propose'
+  | 'asset.transfer.approve'
+  | 'asset.archive'
+  | 'meter.submit'
+  | 'meter.review'
+  | 'document.submit'
+  | 'document.review'
+  | 'import.preview'
+  | 'import.commit'
+  | 'mapping.confirm'
+  | 'observation.record'
+  | 'asset.lookup'
+  | 'incident.report'
+  | 'incident.acknowledge'
+  | 'incident.triage'
+  | 'incident.assign'
+  | 'incident.close'
+  | 'incident.note'
+  | 'customer.communicate'
+  | 'pm.read'
+  | 'pm.policy.draft'
+  | 'pm.policy.approve'
+  | 'pm.enroll'
+  | 'pm.enroll.propose'
+  | 'pm.acknowledge'
+  | 'pm.deferral.request'
+  | 'pm.completion.record'
+  | 'pm.evaluate';
+
+const PERMS: Record<Permission, RoleId[]> = {
+  'briefing.generate': ['ops_manager', 'maint_manager', 'supervisor', 'planner'],
+  'exception.acknowledge': ['ops_manager', 'maint_manager', 'supervisor', 'planner', 'storekeeper', 'quality'],
+  'exception.assignOwner': ['ops_manager', 'maint_manager', 'supervisor'],
+  'exception.dismiss': ['ops_manager', 'maint_manager', 'supervisor'],
+  'followup.request': ['ops_manager', 'maint_manager', 'supervisor', 'planner', 'storekeeper', 'quality'],
+  'notify.escalate': ['ops_manager', 'maint_manager', 'supervisor'],
+  'wo.createDraft': ['maint_manager', 'supervisor'],
+  'wo.createPmDraft': ['maint_manager', 'supervisor', 'planner'],
+  'assignment.propose': ['maint_manager', 'supervisor', 'planner'],
+  'assignment.approve': ['maint_manager', 'supervisor'],
+  'equipment.release': ['quality'],
+  'fleet.replay': ['ops_manager', 'maint_manager', 'supervisor', 'admin'],
+  'demo.reset': ['admin', 'ops_manager', 'maint_manager', 'supervisor'],
+  'metrics.read': ['ops_manager', 'maint_manager', 'supervisor', 'planner', 'storekeeper', 'quality', 'admin'],
+  'records.read': ['ops_manager', 'maint_manager', 'supervisor', 'planner', 'storekeeper', 'quality', 'admin', 'technician'],
+  'knowledge.read': ['ops_manager', 'maint_manager', 'supervisor', 'planner', 'storekeeper', 'quality', 'admin', 'technician'],
+  // M02 equipment governance
+  'asset.register': ['maint_manager', 'supervisor'],
+  'asset.activate': ['maint_manager'],
+  'asset.edit': ['maint_manager', 'supervisor'],
+  'asset.editIdentity': ['maint_manager'],
+  'asset.transfer.propose': ['ops_manager', 'maint_manager', 'supervisor'],
+  'asset.transfer.approve': ['ops_manager', 'maint_manager'],
+  'asset.archive': ['maint_manager'],
+  'meter.submit': ['maint_manager', 'supervisor', 'planner', 'technician'],
+  'meter.review': ['maint_manager'],
+  'document.submit': ['maint_manager', 'supervisor', 'quality', 'admin'],
+  'document.review': ['maint_manager', 'quality'],
+  'import.preview': ['ops_manager', 'maint_manager', 'admin'],
+  'import.commit': ['maint_manager', 'admin'],
+  'mapping.confirm': ['maint_manager', 'admin'],
+  'observation.record': ['technician', 'supervisor', 'maint_manager'],
+  'asset.lookup': ['ops_manager', 'maint_manager', 'supervisor', 'planner', 'technician', 'storekeeper', 'quality', 'admin'],
+  // M03 breakdowns and corrective maintenance
+  'incident.report': ['ops_manager', 'maint_manager', 'supervisor', 'planner', 'technician', 'storekeeper', 'quality', 'customer'],
+  'incident.acknowledge': ['ops_manager', 'maint_manager', 'supervisor', 'planner'],
+  'incident.triage': ['maint_manager', 'supervisor'],
+  'incident.assign': ['ops_manager', 'maint_manager', 'supervisor'],
+  'incident.close': ['maint_manager', 'supervisor'],
+  'incident.note': ['ops_manager', 'maint_manager', 'supervisor', 'planner', 'technician', 'quality'],
+  'customer.communicate': ['ops_manager', 'maint_manager', 'supervisor'],
+  // M04 preventive maintenance
+  'pm.read': ['ops_manager', 'maint_manager', 'supervisor', 'planner', 'technician', 'storekeeper', 'quality', 'admin'],
+  'pm.policy.draft': ['maint_manager', 'planner'],
+  'pm.policy.approve': ['maint_manager'],
+  'pm.enroll': ['maint_manager'],
+  'pm.enroll.propose': ['planner', 'supervisor'],
+  'pm.acknowledge': ['ops_manager', 'maint_manager', 'supervisor', 'planner'],
+  'pm.deferral.request': ['maint_manager', 'supervisor', 'planner'],
+  'pm.completion.record': ['maint_manager', 'quality'],
+  'pm.evaluate': ['ops_manager', 'maint_manager', 'supervisor', 'planner', 'admin'],
+};
+
+export function can(role: RoleId, perm: Permission): boolean {
+  return PERMS[perm].includes(role);
+}
+export function rolesWith(perm: Permission): RoleId[] {
+  return PERMS[perm];
+}
+export function canAccessModule(role: RoleId, m: ModuleId) {
+  return MODULE_ACCESS[role].includes(m);
+}
+
+export function siteScope(user: User, db: DB): ID[] {
+  return user.siteScope === 'all' ? db.sites.map((s) => s.id) : user.siteScope;
+}
+export function inScope(user: User, db: DB, siteId: ID) {
+  return siteScope(user, db).includes(siteId);
+}
+
+export class PermissionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'PermissionError';
+  }
+}
+export function assertCan(user: User, perm: Permission) {
+  if (!can(user.role, perm)) {
+    throw new PermissionError(`${ROLES[user.role].label} is not permitted to perform "${perm}". Allowed: ${rolesWith(perm).map((r) => ROLES[r].label).join(', ')}.`);
+  }
+}
+export function assertSite(user: User, db: DB, siteId: ID) {
+  if (!inScope(user, db, siteId)) {
+    const s = db.sites.find((x) => x.id === siteId);
+    throw new PermissionError(`${user.name} is scoped to ${siteScope(user, db).join(', ')} and cannot act on ${s?.name ?? siteId}.`);
+  }
+}

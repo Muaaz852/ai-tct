@@ -1,0 +1,1084 @@
+/**
+ * Shared domain model for all 18 modules (master spec §5).
+ * Every module reads and writes these entities through the shared store and
+ * domain services. Production replaces the store with a .NET API + relational DB
+ * implementing the same contracts (see src/data/contracts.ts).
+ */
+
+export type ID = string;
+export type ISO = string; // ISO-8601 UTC timestamp
+
+// ---------- Organization, people, access ----------
+export type RoleId =
+  | 'ops_manager'
+  | 'maint_manager'
+  | 'supervisor'
+  | 'planner'
+  | 'technician'
+  | 'storekeeper'
+  | 'quality'
+  | 'customer'
+  | 'admin';
+
+export interface Site {
+  id: ID;
+  code: string;
+  name: string;
+  region: string;
+  timezone: 'Asia/Riyadh';
+  workshopName: string;
+}
+
+export interface Customer {
+  id: ID;
+  name: string;
+  type: 'Airline' | 'Ground handler' | 'Cargo operator' | 'Charter operator';
+  siteIds: ID[];
+  slaPolicyId: ID;
+  contactRole: string;
+}
+
+export interface User {
+  id: ID;
+  name: string;
+  role: RoleId;
+  siteScope: ID[] | 'all';
+  customerScope?: ID; // customer users only
+  technicianId?: ID;
+  title: string;
+}
+
+export type ShiftState = 'On shift' | 'Off shift' | 'Leave' | 'Training';
+
+export interface Technician {
+  id: ID;
+  name: string;
+  siteId: ID;
+  skills: EquipmentTypeId[];
+  grade: 'Technician I' | 'Technician II' | 'Senior Technician' | 'Lead Technician';
+  certifications: { name: string; status: 'Valid' | 'Expiring' | 'Expired'; expiresAt: ISO }[];
+  shift: ShiftState;
+  shiftStart?: ISO;
+  shiftEnd?: ISO;
+  shiftHoursToday: number; // productive capacity today
+}
+
+// ---------- Equipment ----------
+export type EquipmentTypeId = 'GPU' | 'BTT' | 'BLT' | 'PST' | 'PBT' | 'ACU' | 'DLY';
+
+export interface EquipmentType {
+  id: EquipmentTypeId;
+  name: string;
+  meterUnit: 'h';
+}
+
+// ---------- M02 equipment model, meters, mappings ----------
+export type PowerType = 'Diesel' | 'Electric' | 'Non-powered' | 'Unknown';
+export type MeterType = 'engine_hours' | 'operating_hours' | 'odometer_km' | 'cycle_count' | 'calendar';
+export type MeterUnit = 'h' | 'km' | 'cycles';
+export interface MeterDefinition {
+  id: ID; // e.g. MTR-ENG
+  type: MeterType;
+  label: string;
+  unit: MeterUnit | null; // null = calendar-only, no reading
+  source: 'Fleet telemetry' | 'Manual' | 'Not applicable';
+  primary: boolean;
+  maxRatePerHour?: number; // plausibility: max increase per elapsed hour
+}
+export interface AssetModel {
+  id: ID; // MDL-...
+  categoryId: EquipmentTypeId;
+  manufacturer: string; // fictional
+  model: string;
+  powerType: PowerType;
+  meters: MeterDefinition[];
+  pmPolicyId?: ID;
+  docIds: ID[]; // applicable knowledge doc ids (model-level)
+  attributes: string[];
+  mappingStatus: 'Confirmed' | 'Uncertain';
+  version: number;
+  status: 'Approved' | 'Pending review';
+  note?: string;
+}
+export interface AssetExternalMapping {
+  id: ID; // MAP-...
+  sourceId: string; // fleet-gateway-mock
+  externalId: string; // FGW-A-4100
+  assetId: ID | null;
+  status: 'Confirmed' | 'Unmapped' | 'Pending review' | 'Retired';
+  candidateAssetId?: ID; // uncertain suggestion, never auto-confirmed
+  fieldAuthority: Record<string, 'local' | 'source' | 'workflow'>;
+  effectiveFrom: ISO;
+  mappingVersion: number;
+  note?: string;
+}
+export interface AssetAssignment {
+  id: ID; // ASG-...
+  assetId: ID;
+  siteId: ID;
+  zone: string;
+  customerId?: ID;
+  custodian: string;
+  effectiveFrom: ISO;
+  effectiveTo?: ISO;
+  requestId?: ID;
+  approvedBy?: ID;
+  reason: string;
+}
+export interface TransferRequest {
+  id: ID; // TR-...
+  assetId: ID;
+  fromSiteId: ID;
+  toSiteId: ID;
+  toZone: string;
+  effectiveAt: ISO;
+  reason: string;
+  status: 'Awaiting approval' | 'Approved' | 'Rejected';
+  requestedBy: ID;
+  requestedAt: ISO;
+  checks: string[];
+  decidedBy?: ID;
+  decidedAt?: ISO;
+  assignmentId?: ID;
+}
+export interface MeterObservation {
+  id: ID; // MO-...
+  assetId: ID;
+  meterId: ID;
+  value: number;
+  unit: MeterUnit;
+  measuredAt: ISO;
+  receivedAt: ISO;
+  source: 'Fleet telemetry' | 'Manual' | 'Import';
+  sourceRef?: string; // external event id / import row
+  quality: 'Accepted' | 'Accepted (cross-check)' | 'Held for review' | 'Rejected' | 'Corrected';
+  reason?: string;
+  actorUserId: ID;
+  correctionOf?: ID;
+  offset?: number; // meter replacement offset preserved for cumulative history
+  reviewedBy?: ID;
+}
+export interface AssetObservation {
+  id: ID; // OBS-...
+  assetId: ID;
+  kind: 'Observation' | 'Breakdown report draft';
+  note: string;
+  attachments: string[]; // draft placeholders (photo/voice), never auto-uploaded
+  status: 'Draft (awaiting review)' | 'Reviewed';
+  createdBy: ID;
+  createdAt: ISO;
+}
+export interface ImportRow {
+  rowNo: number;
+  eventId: string;
+  externalId: string;
+  payload: { meterValue?: number; meterUnit?: string; measuredAt?: string; reportedSite?: string; reportedZone?: string; model?: string };
+  matchAssetId?: ID;
+  candidateAssetId?: ID;
+  outcome: 'Update' | 'Already applied' | 'Duplicate in file' | 'Unmapped' | 'Held for review' | 'Invalid' | 'Conflict';
+  diff: { field: string; from: string; to: string; authority: 'source' | 'local' | 'workflow'; allowed: boolean; note?: string }[];
+  reasons: string[];
+  decision: 'Apply' | 'Hold for review' | 'Ignore' | 'Create registration draft';
+  result?: string;
+}
+export interface ImportBatch {
+  id: ID; // IMP-...
+  source: string;
+  fileName: string;
+  createdAt: ISO;
+  createdBy: ID;
+  status: 'Previewed' | 'Committed' | 'Cancelled';
+  rows: ImportRow[];
+  dataVersion: number;
+  committedAt?: ISO;
+  committedBy?: ID;
+  idempotencyKey: string;
+}
+export interface DataReviewItem {
+  id: ID; // DQ-...
+  kind: 'Meter held' | 'Unmapped external ID' | 'Location conflict' | 'Serial duplicate' | 'Model mapping uncertain' | 'Observation draft';
+  assetId?: ID;
+  ref?: string;
+  detail: string;
+  status: 'Open' | 'Resolved' | 'Ignored';
+  createdAt: ISO;
+  resolvedBy?: ID;
+  resolution?: string;
+}
+
+export type Availability = 'Available' | 'In Use' | 'Breakdown' | 'Maintenance' | 'Awaiting Authorized Release';
+
+export type Lifecycle = 'Registration Draft' | 'Active' | 'Inactive' | 'Retired';
+export interface Asset {
+  id: ID; // e.g. GPU-024, human-readable unique asset code
+  uuid: string; // immutable internal identifier
+  modelId: ID;
+  typeId: EquipmentTypeId;
+  manufacturer: string; // fictional
+  model: string;
+  serial: string;
+  year: number;
+  siteId: ID;
+  customerId?: ID; // operator/customer using or owning it
+  ownership: 'TCT owned' | 'Customer owned' | 'Leased to customer' | 'Rental pool';
+  rentalRef?: ID;
+  lifecycle: Lifecycle;
+  availability: Availability;
+  availabilitySince: ISO;
+  version: number;
+  meterHours: number | null; // primary meter, latest authoritative accepted value; null = not applicable
+  meterReadAt: ISO | null;
+  telemetrySourceId?: string; // confirmed external fleet id (denormalized from mappings)
+  ownerOrg: string; // owning organization (TCT demo or customer)
+  zone: string;
+  custodian: string;
+  onboardedAt: ISO;
+  warrantyEnd?: ISO;
+  description?: string;
+  tags: string[];
+  qrToken: string; // opaque, non-sensitive lookup token
+  registrationNote?: string;
+  reviewFlags?: string[];
+  createdBy?: ID;
+  updatedAt?: ISO;
+}
+
+export interface TelemetryEvent {
+  id: ID;
+  source: string; // e.g. 'fleet-gateway-mock'
+  externalId: string; // dedupe key part
+  externalAssetRef: string;
+  assetId: ID;
+  kind: 'fault' | 'meter' | 'location' | 'heartbeat';
+  code?: string;
+  severity?: 'info' | 'warning' | 'critical';
+  message: string;
+  occurredAt: ISO;
+  receivedAt: ISO;
+  synthetic: true;
+}
+
+// ---------- Faults, work orders, downtime ----------
+export type Priority = 'P1' | 'P2' | 'P3' | 'P4';
+
+export interface Fault {
+  id: ID;
+  assetId: ID;
+  siteId: ID;
+  source: 'Fleet alert' | 'Operator report' | 'Technician' | 'Customer request' | 'Inspection';
+  sourceEventId?: ID;
+  symptom: string;
+  severity: 'Critical' | 'Major' | 'Minor';
+  reportedAt: ISO;
+  status: 'Open' | 'Linked to work order' | 'Resolved' | 'Cancelled' | 'Duplicate';
+  workOrderId?: ID;
+  resolvedAt?: ISO;
+  version: number;
+  // ---- M03 incident fields (optional for backward compatibility) ----
+  channel?: ReportChannel;
+  reportIds?: ID[];
+  code?: string; // fault code as supplied by the source (not a diagnosis)
+  category?: IncidentCategory;
+  priority?: IncidentPriority;
+  impact?: IncidentImpact;
+  customerId?: ID; // snapshot at report time
+  zone?: string; // location snapshot
+  triagedAt?: ISO;
+  triagedBy?: ID;
+  ownerUserId?: ID;
+  acknowledgedAt?: ISO;
+  acknowledgedBy?: ID;
+  awaitingInfo?: string[];
+  disposition?: { kind: 'Duplicate' | 'False alarm' | 'Cancelled'; reason: string; survivingId?: ID; by: ID; at: ISO };
+  closure?: { by: ID; at: ISO; note: string };
+  validatedUnavailableAt?: ISO;
+}
+
+// ---------------- M03 breakdown & corrective maintenance ----------------
+export type ReportChannel = 'Service desk' | 'Customer portal' | 'Technician mobile' | 'Fleet event' | 'Supervisor';
+export type IncidentPriority = 'Critical' | 'High' | 'Medium' | 'Low';
+export type IncidentImpact = 'Unavailable' | 'Reduced availability' | 'Uncertain' | 'No operational impact';
+export type IncidentCategory = 'Electrical output' | 'Drive / traction' | 'Hydraulic' | 'Conveyor' | 'Structural / body' | 'Cooling' | 'Safety equipment' | 'Engine' | 'Other / unclassified';
+export type IncidentState = 'Reported' | 'Awaiting Information' | 'Triaged' | 'Awaiting Job / Planning' | 'Work In Progress' | 'Blocked' | 'Awaiting Verification' | 'Resolved' | 'Cancelled / Duplicate';
+
+export interface FaultReport {
+  id: ID; // RPT-xxxx
+  channel: ReportChannel;
+  reporterUserId?: ID;
+  reporterName: string;
+  contactPreference?: 'In-app' | 'Phone (demo)' | 'Email (demo)';
+  assetId?: ID; // only when identified and authorized
+  assetText?: string; // as typed or scanned
+  siteId?: ID;
+  customerId?: ID;
+  externalEventId?: ID;
+  observedAt: ISO; // as reported (source time)
+  receivedAt: ISO; // receiver time
+  location?: string;
+  statusAsReported?: string; // not authoritative
+  symptom: string; // original wording
+  category?: IncidentCategory;
+  impact: IncidentImpact;
+  attachments: { name: string; type: string; sizeKb: number; kind: 'photo' | 'document' | 'voice' }[];
+  transcript?: string;
+  transcriptSimulated?: boolean;
+  aiSuggestion?: { title: string; category?: IncidentCategory; missing: string[]; urgencyHint: string; accepted: boolean };
+  requestedAction?: string;
+  relatedRef?: string;
+  validation: 'Valid' | 'Needs information' | 'Duplicate submit';
+  missing: string[];
+  incidentId?: ID;
+  idempotencyKey: string;
+}
+
+export interface IncidentObservation {
+  id: ID; // IO-xxxx
+  incidentId: ID;
+  observedAt: ISO;
+  receivedAt: ISO;
+  authorUserId?: ID;
+  source: string;
+  kind: 'Report' | 'Fleet event' | 'Note' | 'Photo' | 'Voice note' | 'System' | 'Customer update';
+  text: string;
+  verified: boolean; // approved note vs unverified observation
+  visibility: 'internal' | 'customer-visible';
+  ref?: RecordRef;
+}
+
+export interface FleetIncidentEvent {
+  id: ID; // EV-xxxx
+  source: string;
+  externalId: string;
+  externalAssetRef: string;
+  assetId?: ID;
+  code: string;
+  severity: 'info' | 'warning' | 'critical';
+  message: string;
+  observedAt: ISO;
+  receivedAt: ISO;
+  payloadRef: string;
+  quality: 'Fresh' | 'Stale' | 'Invalid' | 'Out of order';
+  result: 'New incident' | 'Duplicate (no-op)' | 'Correlation review' | 'Linked as observation' | 'Unmapped' | 'Rejected' | 'Held';
+  reason?: string;
+  incidentId?: ID;
+  reportId?: ID;
+  correlationId?: ID;
+}
+
+export interface IncidentCorrelation {
+  id: ID; // COR-xxx
+  eventId?: ID;
+  reportId?: ID;
+  candidateIncidentId: ID;
+  rationale: string[];
+  differences: string[];
+  confidence: 'Possible' | 'Low';
+  status: 'Review required' | 'Linked as observation' | 'New incident' | 'Rejected' | 'Held';
+  decidedBy?: ID;
+  decidedAt?: ISO;
+  reason?: string;
+  resultIncidentId?: ID;
+}
+
+export interface TriageDecision {
+  id: ID; // TRG-xxx
+  incidentId: ID;
+  at: ISO;
+  by: ID;
+  aiProposal?: { priority: IncidentPriority; category: IncidentCategory; impact: IncidentImpact; reasons: string[]; policy: string[] };
+  previousPriority?: IncidentPriority;
+  priority: IncidentPriority;
+  category: IncidentCategory;
+  impact: IncidentImpact;
+  reason: string;
+  policy: string;
+  availabilityChange?: string;
+}
+
+export interface EscalationRule {
+  id: ID; // ESC-R1
+  name: string;
+  metric: 'acknowledge' | 'triage' | 'owner' | 'job_overdue' | 'review_overdue' | 'stale_data' | 'repeat' | 'no_staff' | 'awaiting_info';
+  thresholdHours: number;
+  priorities: IncidentPriority[];
+  toRole: RoleId;
+  policy: string;
+  enabled: boolean;
+}
+export interface IncidentEscalation {
+  id: ID; // ESC-xxx
+  incidentId: ID;
+  ruleId: ID;
+  key: string; // unique per incident+rule (no spam)
+  triggeredAt: ISO;
+  toRole: RoleId;
+  reason: string;
+  notificationId: ID;
+  acknowledgedBy?: ID;
+  acknowledgedAt?: ISO;
+}
+
+export interface CustomerUpdateDraft {
+  id: ID; // CU-xxx
+  incidentId: ID;
+  channel: 'Email (simulated)' | 'WhatsApp (simulated)' | 'SMS (simulated)' | 'Portal';
+  body: string;
+  facts: string[];
+  excluded: string[];
+  status: 'Draft' | 'Approved for simulated preview';
+  createdBy: ID;
+  createdAt: ISO;
+  approvedBy?: ID;
+  approvedAt?: ISO;
+}
+
+export interface PartsInquiry {
+  id: ID; // PI-xxx
+  incidentId: ID;
+  workOrderId?: ID;
+  partId: ID;
+  siteId: ID;
+  note: string;
+  status: 'Draft for stores';
+  createdBy: ID;
+  createdAt: ISO;
+}
+
+export type WOStatus =
+  | 'Draft'
+  | 'Triaged'
+  | 'Assigned'
+  | 'In Progress'
+  | 'On Hold'
+  | 'Completed by Technician'
+  | 'Awaiting Review'
+  | 'Correction Required'
+  | 'Closed'
+  | 'Cancelled';
+
+export type WOType = 'Corrective' | 'Preventive' | 'Inspection' | 'Investigation';
+export type HoldReason = 'Parts Unavailable' | 'Access' | 'Awaiting customer' | 'Other';
+
+export interface WorkOrder {
+  id: ID;
+  title: string;
+  type: WOType;
+  assetId: ID;
+  siteId: ID;
+  customerId?: ID;
+  faultId?: ID;
+  pmInstanceId?: ID;
+  priority: Priority;
+  status: WOStatus;
+  holdReason?: HoldReason;
+  holdNote?: string;
+  createdAt: ISO;
+  createdBy: ID;
+  dueAt: ISO;
+  slaDueAt?: ISO; // customer commitment (example values)
+  assignedTechnicianId?: ID;
+  scheduledStart?: ISO; // booked interval start (today)
+  estimatedHours: number;
+  loggedHours: number;
+  repairStartedAt?: ISO;
+  technicianCompletedAt?: ISO;
+  closedAt?: ISO;
+  cancelReason?: string;
+  description: string;
+  version: number;
+  origin: 'Manual' | 'AI draft (approved)' | 'Automation' | 'Seed';
+  history: { at: ISO; from: WOStatus | null; to: WOStatus; by: ID; note?: string }[];
+}
+
+export interface DowntimeEvent {
+  id: ID;
+  assetId: ID;
+  siteId: ID;
+  reason: 'Breakdown' | 'Preventive' | 'Corrective' | 'Awaiting release';
+  planned: boolean;
+  start: ISO;
+  end?: ISO;
+  workOrderId?: ID;
+  faultId?: ID;
+  serviceRecordId?: ID;
+}
+
+export interface QualityReview {
+  id: ID;
+  workOrderId: ID;
+  assetId: ID;
+  submittedAt: ISO;
+  reviewerRole: 'quality';
+  status: 'Pending' | 'Correction requested' | 'Approved';
+  missingItems: string[];
+}
+
+// ---------- Preventive maintenance ----------
+export interface PMPolicy {
+  id: ID;
+  typeId: EquipmentTypeId;
+  name: string;
+  intervalDays: number;
+  intervalHours: number;
+  estimatedHours: number;
+  knowledgeRef: ID;
+  approved: true;
+}
+
+export interface PMSchedule {
+  id: ID;
+  assetId: ID;
+  policyId: ID;
+  active: boolean;
+}
+
+/** One due occurrence of a schedule. Status is stored; due/overdue is derived from dueAt and the demo clock. */
+export interface PMInstance {
+  id: ID;
+  scheduleId: ID;
+  assetId: ID;
+  policyId: ID;
+  dueAt: ISO;
+  dueMeterHours?: number;
+  status: 'Scheduled' | 'Completed' | 'Cancelled';
+  completedAt?: ISO;
+  workOrderId?: ID;
+  serviceRecordId?: ID;
+  // ---- M04 occurrence fields (all optional so M01–M03 data stays valid) ----
+  enrollmentId?: ID;
+  sequence?: number;
+  boundPolicyId?: ID; // PMPolicyDef.id (code + revision)
+  /** date = confirmed calendar target; meter = accepted reading reached target; estimate = projected from usage (never a confirmed due date). */
+  dueBasis?: 'date' | 'meter' | 'estimate';
+  dateTargetAt?: ISO; // calendar trigger target (combined policies keep both)
+  targetMeter?: number;
+  meterUnit?: string;
+  qualifiedAt?: ISO; // first accepted observation at/over the meter target
+  qualifyingObsId?: ID;
+  needsData?: string; // reason the due state cannot be established
+  plannedSlot?: { start: ISO; hours: number; technicianId?: ID; proposalId?: ID; status: 'Confirmed' | 'Awaiting approval' };
+  ackBy?: ID;
+  ackAt?: ISO;
+  completionId?: ID;
+  version?: number;
+}
+
+export type PMTriggerUnit = 'days' | 'weeks' | 'months';
+export interface PMPolicyDef {
+  id: ID; // code@rN
+  code: string; // e.g. PM-DEMO-DATE-A
+  revision: number;
+  name: string;
+  state: 'Draft' | 'Pending approval' | 'Approved' | 'Rejected' | 'Superseded';
+  fixture: true; // synthetic demonstration interval, never an OEM recommendation
+  typeIds: EquipmentTypeId[];
+  modelIds?: ID[];
+  date?: { every: number; unit: PMTriggerUnit };
+  meter?: { type: 'engine_hours' | 'odometer_km' | 'cycles'; unit: string; every: number };
+  combination: 'date' | 'meter' | 'earliest';
+  cadence: 'fixed' | 'completion';
+  monthEnd: 'clamp';
+  marginDays: number;
+  marginMeter: number;
+  sourceDoc: string; // knowledge doc id
+  sourceRevision: string;
+  sourceSection: string;
+  checklistRef: string;
+  estimatedHours: number;
+  skills: string[];
+  effectiveFrom: ISO;
+  effectiveTo?: ISO;
+  authorId: ID;
+  approverId?: ID;
+  reviewNote?: string;
+  supersedes?: ID;
+  legacyPolicyId?: ID;
+  version: number;
+  history: { at: ISO; by: ID; text: string }[];
+}
+export interface PMEnrollment {
+  id: ID; // EN-xxx
+  assetId: ID;
+  policyId: ID;
+  state: 'Active' | 'Pending approval' | 'Needs review' | 'Paused' | 'Retired';
+  baselineDate?: ISO;
+  baselineMeter?: number;
+  baselineSource: string;
+  lastServiceAt?: ISO;
+  nextSequence: number;
+  effectiveFrom: ISO;
+  proposedBy?: ID;
+  approvedBy?: ID;
+  note?: string;
+  version: number;
+}
+export interface PMProposal {
+  id: ID; // PSP-xxx
+  occurrenceId: ID;
+  slotStart: ISO;
+  hours: number;
+  technicianId?: ID;
+  reason: string;
+  dueAt: ISO;
+  pastDue: boolean;
+  status: 'Awaiting approval' | 'Confirmed' | 'Rejected' | 'Superseded';
+  createdBy: ID;
+  createdAt: ISO;
+  decidedBy?: ID;
+}
+export interface PMCompletion {
+  id: ID; // PCM-xxx
+  occurrenceId: ID;
+  key: string; // completion key: occurrence + verified event
+  enrollmentId?: ID;
+  jobId?: ID;
+  actualAt: ISO;
+  actualMeter?: number;
+  policyId: ID;
+  dueAt: ISO;
+  onTime: boolean;
+  lateDays: number;
+  nextOccurrenceId?: ID;
+  nextNote: string;
+  verification: string;
+  source: 'Seeded history' | 'Demo fixture (simulated verified event)';
+  recordedBy: ID;
+  recordedAt: ISO;
+}
+export interface PMException {
+  id: ID; // PXE-xxx
+  key: string;
+  kind: 'Missing baseline' | 'Suspect meter reading' | 'Stale meter data' | 'Overlapping enrollment' | 'Missed occurrences' | 'Planning conflict' | 'Deferral request' | 'No applicable policy' | 'Failed generation';
+  severity: 'High' | 'Medium' | 'Low';
+  assetId: ID;
+  occurrenceId?: ID;
+  policyId?: ID;
+  detail: string;
+  facts: string[];
+  nextStep: string;
+  detectedAt: ISO;
+  status: 'Open' | 'Acknowledged' | 'Resolved';
+  ownerUserId?: ID;
+  requestedBy?: ID;
+  decision?: string;
+}
+export interface PMRun {
+  id: ID; // PRN-xxx
+  at: ISO;
+  ruleId: ID;
+  ruleRevision: string;
+  key: string; // idempotency key
+  eventId?: string;
+  occurrenceId?: ID;
+  outcome: 'Generated' | 'Qualified' | 'No-op (duplicate)' | 'Held for review' | 'Notified' | 'Completed' | 'Failed' | 'Evaluated';
+  detail: string;
+  retries: number;
+  auditId?: ID;
+}
+
+/** Historical completed work imported as synthetic history (before the current work order set). */
+export interface ServiceRecord {
+  id: ID;
+  assetId: ID;
+  siteId: ID;
+  kind: 'Repair' | 'Preventive';
+  faultId?: ID;
+  summary: string;
+  startedAt: ISO;
+  completedAt: ISO;
+  technicianId: ID;
+}
+
+// ---------- Inventory ----------
+export interface Part {
+  id: ID;
+  partNumber: string;
+  name: string;
+  compatibleTypes: EquipmentTypeId[];
+  unit: 'ea' | 'set' | 'L';
+  reorderPoint: number;
+}
+
+export interface StockLevel {
+  partId: ID;
+  siteId: ID;
+  onHand: number;
+  reserved: number;
+}
+
+export interface PartRequest {
+  id: ID;
+  workOrderId: ID;
+  partId: ID;
+  siteId: ID;
+  qty: number;
+  status: 'Requested' | 'Reserved' | 'Issued' | 'Short' | 'Purchase requested';
+  requestedAt: ISO;
+  expectedAt?: ISO;
+}
+
+// ---------- Commercial ----------
+export interface SLAPolicy {
+  id: ID;
+  name: string;
+  exampleOnly: true; // never actual TCT terms
+  responseHours: Record<Priority, number>;
+  restoreHours: Record<Priority, number>;
+}
+
+export interface Rental {
+  id: ID;
+  assetId: ID;
+  customerId: ID;
+  start: ISO;
+  end: ISO;
+  status: 'Booked' | 'On hire' | 'Returned';
+}
+
+export interface ServiceRequest {
+  id: ID;
+  customerId: ID;
+  siteId: ID;
+  assetId?: ID;
+  summary: string;
+  createdAt: ISO;
+  status: 'New' | 'Acknowledged' | 'Linked to work order' | 'Resolved';
+  workOrderId?: ID;
+}
+
+// ---------- AI, knowledge, automation, audit ----------
+export type DocType = 'OEM manual' | 'Technical bulletin' | 'Company procedure' | 'Service report' | 'Inspection checklist' | 'Warranty document' | 'Parts catalog' | 'Asset record' | 'Policy';
+export interface KnowledgeDoc {
+  id: ID; // e.g. KB-OPS-001
+  title: string;
+  category: 'Operational policy' | 'Maintenance policy' | 'Technical reference' | 'Quality procedure' | 'Inventory procedure' | 'Service commitment';
+  docType?: DocType;
+  modelIds?: ID[]; // explicit model applicability (M02)
+  assetIds?: ID[]; // explicit asset applicability (M02)
+  language?: 'en' | 'ar';
+  expiresAt?: ISO;
+  indexStatus?: 'Indexed' | 'Not indexed' | 'Removed from index';
+  owner?: string;
+  fileRef?: string; // synthetic file reference (no real file)
+  submittedBy?: ID;
+  reviewedBy?: ID;
+  reviewNote?: string;
+  revision: string;
+  status: 'Approved (demo)' | 'Obsolete' | 'Draft' | 'Pending review' | 'Rejected';
+  effectiveFrom: ISO;
+  supersededBy?: ID; // doc key with revision e.g. KB-OPS-001@C
+  appliesTo: (EquipmentTypeId | 'ALL')[];
+  audience: RoleId[]; // permission filter for retrieval
+  source: string;
+  synthetic: true;
+  chunks: { id: ID; heading: string; text: string }[];
+}
+
+export interface Notification {
+  id: ID;
+  at: ISO;
+  toRole: RoleId;
+  toSiteId?: ID;
+  title: string;
+  body: string;
+  severity: 'info' | 'warning' | 'critical';
+  link?: { kind: RecordKind; id: ID };
+  ruleId?: ID;
+  read: boolean;
+  dedupeKey: string;
+}
+
+export interface AutomationRule {
+  id: ID;
+  name: string;
+  module: ModuleId;
+  trigger: string;
+  conditions: string;
+  action: string;
+  approver: string;
+  enabled: boolean;
+  idempotency: string;
+  retry: string;
+}
+
+export interface AutomationRun {
+  id: ID;
+  ruleId: ID;
+  at: ISO;
+  idempotencyKey: string;
+  outcome: 'Executed' | 'Skipped (duplicate)' | 'Failed' | 'Awaiting approval';
+  detail: string;
+}
+
+export interface McpInvocation {
+  id: ID;
+  at: ISO;
+  tool: string;
+  mode: 'read' | 'draft' | 'commit';
+  actorRole: RoleId;
+  actorUserId: ID;
+  agent?: AgentId;
+  args: Record<string, unknown>;
+  outcome: 'ok' | 'denied' | 'invalid' | 'error';
+  resultSummary: string;
+  durationMs: number;
+}
+
+export type AgentId =
+  | 'operations'
+  | 'maintenance'
+  | 'planning'
+  | 'technician'
+  | 'inventory'
+  | 'quality'
+  | 'customer'
+  | 'reporting'
+  | 'equipment_intel'
+  | 'automation';
+
+export interface AuditEntry {
+  id: ID;
+  at: ISO;
+  actorUserId: ID;
+  actorRole: RoleId;
+  agent?: AgentId;
+  outcome?: 'success' | 'rejected' | 'failed';
+  before?: string;
+  after?: string;
+  action: string;
+  entity: RecordKind | 'exception' | 'briefing' | 'system';
+  entityId: ID;
+  detail: string;
+  via: 'UI' | 'MCP' | 'Automation' | 'Integration' | 'System';
+}
+
+export type ExceptionStatus = 'New' | 'Acknowledged' | 'Follow-up requested' | 'Action proposed' | 'Dismissed';
+export interface ExceptionState {
+  key: string; // deterministic exception key
+  status: ExceptionStatus;
+  version: number;
+  ownerUserId?: ID;
+  acknowledgedBy?: ID;
+  acknowledgedAt?: ISO;
+  dismissedReason?: string;
+  actionTaken?: string;
+  actionRef?: { kind: RecordKind; id: ID };
+  notifiedAt?: ISO;
+}
+
+export interface FollowUp {
+  id: ID;
+  exceptionKey: string;
+  target: RecordRef;
+  ownerUserId: ID;
+  note: string;
+  dueAt: ISO;
+  status: 'Open' | 'Done';
+  createdBy: ID;
+  createdAt: ISO;
+}
+
+export interface AssignmentProposal {
+  id: ID;
+  workOrderId: ID;
+  technicianId: ID;
+  proposedBy: ID;
+  createdAt: ISO;
+  status: 'Awaiting approval' | 'Approved' | 'Rejected';
+  approverRoles: RoleId[];
+  checks: string[];
+  decidedBy?: ID;
+  decidedAt?: ISO;
+  decisionNote?: string;
+}
+
+export type ActionType = 'create_work_order_draft' | 'acknowledge_exception' | 'request_follow_up' | 'submit_assignment_proposal' | 'approve_assignment' | 'dismiss_exception' | 'assign_owner'
+  | 'register_asset' | 'activate_registration' | 'update_asset_metadata' | 'propose_transfer' | 'approve_transfer' | 'reject_transfer' | 'archive_asset'
+  | 'create_service_request_draft' | 'request_asset_review' | 'review_document' | 'review_meter' | 'commit_import' | 'confirm_mapping'
+  | 'confirm_triage' | 'acknowledge_incident' | 'assign_incident_owner' | 'request_incident_info' | 'create_corrective_job' | 'link_existing_job'
+  | 'confirm_correlation' | 'dispose_incident' | 'record_incident_closure' | 'acknowledge_escalation' | 'approve_customer_update' | 'draft_parts_inquiry'
+  | 'pm_create_policy_draft' | 'pm_submit_policy' | 'pm_review_policy' | 'pm_confirm_enrollment' | 'pm_approve_enrollment' | 'pm_transition_enrollment' | 'pm_create_job_draft'
+  | 'pm_plan_slot' | 'pm_decide_slot' | 'pm_acknowledge' | 'pm_request_followup' | 'pm_request_deferral' | 'pm_decide_deferral' | 'pm_ack_exception' | 'pm_parts_inquiry';
+export interface ActionPreviewRecord {
+  id: ID;
+  actionType: ActionType;
+  target: RecordRef | { kind: 'exception'; id: string } | { kind: 'new'; id: string };
+  params: Record<string, unknown>;
+  proposedChanges: string[];
+  checks: { label: string; ok: boolean; detail?: string }[];
+  warnings: string[];
+  requiredRoles: RoleId[];
+  createdBy: ID;
+  createdAt: ISO;
+  expiresAtReal: number; // wall-clock ms, preview expiry
+  targetVersion: string;
+  dataVersion: number;
+  status: 'Open' | 'Executed' | 'Cancelled' | 'Failed';
+  resultRef?: string;
+}
+
+export interface IntegrationConnection {
+  id: ID;
+  name: string;
+  kind: 'Fleet telemetry' | 'ERP' | 'Email/SMS';
+  mode: 'Simulated' | 'Not connected';
+  health: 'Healthy' | 'Degraded' | 'Down' | 'n/a';
+  staleThresholdHours?: number;
+  lastSyncAt?: ISO;
+  freshnessHours?: number;
+  note: string;
+}
+
+export type RecordKind =
+  | 'asset'
+  | 'workOrder'
+  | 'fault'
+  | 'downtime'
+  | 'pmSchedule'
+  | 'partRequest'
+  | 'technician'
+  | 'review'
+  | 'knowledge'
+  | 'telemetry'
+  | 'customer'
+  | 'notification'
+  | 'pmInstance'
+  | 'serviceRecord'
+  | 'followUp'
+  | 'proposal'
+  | 'transfer'
+  | 'meterObs'
+  | 'importBatch'
+  | 'mapping'
+  | 'dataReview'
+  | 'observation'
+  | 'assetModel'
+  | 'report'
+  | 'fleetEvent'
+  | 'correlation'
+  | 'escalation'
+  | 'customerUpdate'
+  | 'partsInquiry'
+  | 'pmPolicy'
+  | 'pmEnrollment'
+  | 'pmProposal'
+  | 'pmException'
+  | 'pmRun'
+  | 'pmCompletion';
+
+export type ModuleId =
+  | 'M01' | 'M02' | 'M03' | 'M04' | 'M05' | 'M06' | 'M07' | 'M08' | 'M09'
+  | 'M10' | 'M11' | 'M12' | 'M13' | 'M14' | 'M15' | 'M16' | 'M17' | 'M18';
+
+export interface RecordRef {
+  kind: RecordKind;
+  id: ID;
+}
+
+export interface BriefingItem {
+  text: string;
+  refs: RecordRef[];
+}
+
+export interface BriefingPriority {
+  exceptionKey: string;
+  title: string;
+  priority: 'Critical' | 'High' | 'Medium' | 'Low';
+  whyItMatters: string;
+  facts: BriefingItem[];
+  scope: string;
+  refs: RecordRef[];
+  citations: ID[]; // knowledge chunk ids
+  nextStep: string;
+  approver?: string;
+  limitations: string;
+}
+
+export interface Briefing {
+  id: ID;
+  key: string; // idempotency key: date + scope
+  generatedAt: ISO;
+  generatedBy: 'Automation (daily 06:00 AST)' | 'User request';
+  requestedBy: ID;
+  scopeLabel: string;
+  scopeKey: string;
+  provider: string; // e.g. 'Simulated (deterministic)'
+  headline: string;
+  dataVersion: number;
+  asOf: ISO;
+  snapshot: { operational: number; total: number; available: number; breakdown: number; openBreakdowns: number; pmDueToday: number; pmOverdue: number; partsBlocked: number; awaitingReview: number; commitmentsAtRisk: number; downtimeHours: number };
+  overview: BriefingItem[];
+  changes: BriefingItem[];
+  constraints: BriefingItem[];
+  priorities: BriefingPriority[];
+  freshness: string[];
+  limitations: string[];
+  mcpCallIds: ID[];
+}
+
+export interface DB {
+  schemaVersion: number;
+  seededAt: ISO;
+  realAnchorMs: number; // wall-clock time of the last reset
+  clockMs: number; // fixed demo clock; advanced only by scenario events
+  dataVersion: number; // incremented on every committed change
+  demoFlags: { failNextAction: boolean };
+  sites: Site[];
+  customers: Customer[];
+  users: User[];
+  technicians: Technician[];
+  equipmentTypes: EquipmentType[];
+  assets: Asset[];
+  telemetry: TelemetryEvent[];
+  faults: Fault[];
+  workOrders: WorkOrder[];
+  downtime: DowntimeEvent[];
+  reviews: QualityReview[];
+  pmPolicies: PMPolicy[];
+  pmSchedules: PMSchedule[];
+  pmInstances: PMInstance[];
+  serviceRecords: ServiceRecord[];
+  followUps: FollowUp[];
+  proposals: AssignmentProposal[];
+  previews: ActionPreviewRecord[];
+  parts: Part[];
+  stock: StockLevel[];
+  partRequests: PartRequest[];
+  slaPolicies: SLAPolicy[];
+  rentals: Rental[];
+  serviceRequests: ServiceRequest[];
+  knowledge: KnowledgeDoc[];
+  notifications: Notification[];
+  automationRules: AutomationRule[];
+  automationRuns: AutomationRun[];
+  mcpLog: McpInvocation[];
+  audit: AuditEntry[];
+  exceptionState: Record<string, ExceptionState>;
+  integrations: IntegrationConnection[];
+  briefings: Briefing[];
+  assetModels: AssetModel[];
+  mappings: AssetExternalMapping[];
+  assignments: AssetAssignment[];
+  transfers: TransferRequest[];
+  meterObs: MeterObservation[];
+  observations: AssetObservation[];
+  imports: ImportBatch[];
+  dataReviews: DataReviewItem[];
+  reports: FaultReport[];
+  incidentObs: IncidentObservation[];
+  fleetEvents: FleetIncidentEvent[];
+  correlations: IncidentCorrelation[];
+  triage: TriageDecision[];
+  escalationRules: EscalationRule[];
+  escalations: IncidentEscalation[];
+  customerUpdates: CustomerUpdateDraft[];
+  partsInquiries: PartsInquiry[];
+  pmDefs: PMPolicyDef[];
+  pmEnrollments: PMEnrollment[];
+  pmProposals: PMProposal[];
+  pmCompletions: PMCompletion[];
+  pmExceptions: PMException[];
+  pmRuns: PMRun[];
+  counters: Record<string, number>;
+  idempotency: Record<string, { at: ISO; resultRef: string }>;
+}
