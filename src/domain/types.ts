@@ -18,7 +18,8 @@ export type RoleId =
   | 'storekeeper'
   | 'quality'
   | 'customer'
-  | 'admin';
+  | 'admin'
+  | 'auditor';
 
 export interface Site {
   id: ID;
@@ -59,6 +60,9 @@ export interface User {
   customerScope?: ID; // customer users only
   technicianId?: ID;
   title: string;
+  // M18 account lifecycle (demo local accounts; no production identity provider)
+  status?: 'Active' | 'Suspended' | 'Revoked';
+  authSource?: string;
 }
 
 export type ShiftState = 'On shift' | 'Off shift' | 'Leave' | 'Training';
@@ -1079,7 +1083,8 @@ export type AgentId =
   | 'equipment_intel'
   | 'fleet'
   | 'automation'
-  | 'integration';
+  | 'integration'
+  | 'security';
 
 export interface AuditEntry {
   id: ID;
@@ -1095,6 +1100,8 @@ export interface AuditEntry {
   entityId: ID;
   detail: string;
   via: 'UI' | 'MCP' | 'Automation' | 'Integration' | 'System';
+  prevHash?: string; // M18 append-only chain: hash of the previous entry
+  hash?: string;
 }
 
 export type ExceptionStatus = 'New' | 'Acknowledged' | 'Follow-up requested' | 'Action proposed' | 'Dismissed';
@@ -1207,6 +1214,29 @@ export interface IntegrationConnection {
   version?: number;
 }
 export type SourceStatus = 'Accepted' | 'Held for review' | 'Duplicate' | 'Unmapped' | 'Quarantined' | 'Rejected' | 'Failed' | 'Observation only' | 'Reprocessed';
+export interface ScopeGrant { id: ID; userId: ID; siteId: ID; from: ISO; to?: ISO; issuedBy: ID; approvedBy?: ID; reason: string; status: 'Active' | 'Revoked'; revokedAt?: ISO }
+export interface RoleChange { id: ID; role: RoleId; perm: string; op: 'add' | 'remove'; status: 'Active' | 'Rolled back'; draftedBy: ID; approvedBy: ID; at: ISO; version: number }
+export interface ConfigVersion { id: ID; key: string; value: string | number; version: number; state: 'Active' | 'Superseded'; owner: RoleId; reason: string; draftedBy: ID; approvedBy?: ID; at: ISO }
+export type AccessKind = 'scope_grant' | 'role_change' | 'authority_grant' | 'config_change';
+export interface AccessRequest {
+  id: ID; // ACR-...
+  kind: AccessKind;
+  summary: string;
+  payload: Record<string, unknown>;
+  status: 'Pending' | 'Approved' | 'Rejected' | 'Conflict';
+  draftedBy: ID;
+  requiredRole: RoleId[];
+  reason: string;
+  createdAt: ISO;
+  decidedBy?: ID;
+  decidedAt?: ISO;
+  decision?: string;
+  receipt?: string;
+  baseVersion: string;
+}
+export interface SecurityFlag { id: ID; actorUserId: ID; pattern: string; evidence: string[]; severity: 'Low' | 'Medium'; status: 'Open' | 'Closed'; disposition?: string; createdAt: ISO; advisory: true }
+export interface BackupRun { id: ID; at: ISO; kind: 'Local synthetic snapshot'; sizeBytes: number; hash: string; counts: Record<string, number>; restoreCheck: 'Passed' | 'Failed'; restoreDetail: string; actorUserId: ID }
+export interface DemoResetRun { id: string; at: ISO; actorUserId: ID; status: 'Succeeded' | 'Failed' | 'Refused'; detail: string; baseline?: Record<string, number> }
 export interface SourceEvent {
   id: ID; // SRC-...
   connectionId: ID;
@@ -1345,7 +1375,10 @@ export type RecordKind =
   | 'autoException'
   | 'sourceEvent'
   | 'reconCase'
-  | 'integration';
+  | 'integration'
+  | 'user'
+  | 'accessRequest'
+  | 'config';
 
 export type ModuleId =
   | 'M01' | 'M02' | 'M03' | 'M04' | 'M05' | 'M06' | 'M07' | 'M08' | 'M09'
@@ -1544,6 +1577,15 @@ export interface DB {
   reconCases: ReconCase[];
   connectorCommands: ConnectorCommand[];
   disabledTools: string[];
+  // ---- M18 administration ----
+  environment: 'demo-synthetic' | 'production';
+  scopeGrants: ScopeGrant[];
+  accessRequests: AccessRequest[];
+  roleChanges: RoleChange[];
+  configVersions: ConfigVersion[];
+  securityFlags: SecurityFlag[];
+  backupRuns: BackupRun[];
+  resetRuns: DemoResetRun[];
   counters: Record<string, number>;
   idempotency: Record<string, { at: ISO; resultRef: string }>;
 }

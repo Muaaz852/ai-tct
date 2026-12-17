@@ -69,9 +69,9 @@ export const MODULES: ModuleDef[] = [
   { id: 'M17', route: 'integrations', nav: 'Integrations', navAr: 'التكاملات', title: 'MCP, Fleet & External System Integrations', group: 'Platform', status: 'live',
     summary: 'Connection registry (mock fleet adapter; ERP, messaging, CRM, documents, identity and reporting not connected), authenticated source inbox with hash dedupe and quarantine, approved identity and typed field mapping, owner-service validation, paged sync with checkpoints and bounded retry, reconciliation and reprocess with lineage, scoped MCP gateway with tool discovery and disable, write-back disabled.',
     agents: ['integration', 'automation'], mcpTools: ['get_connection_health', 'get_source_freshness', 'get_sync_run', 'list_failed_events', 'get_source_event', 'get_mapping_status', 'list_mcp_tools', 'draft_mapping_candidate', 'draft_integration_followup'], feedsM01: 'Fleet connection freshness and source failures from the same pipeline.' },
-  { id: 'M18', route: 'administration', nav: 'Administration', navAr: 'الإدارة', title: 'Administration, Security & Audit Trails', group: 'Platform', status: 'pending',
-    summary: 'Users, roles, scopes, approval policies, settings, audit log, AI configuration and demo reset.',
-    agents: [], mcpTools: [], feedsM01: 'Audit entries for every state change, MCP call and approval.' },
+  { id: 'M18', route: 'administration', nav: 'Administration', navAr: 'الإدارة', title: 'Administration, Security & Audit Trails', group: 'Platform', status: 'live',
+    summary: 'Account lifecycle enforced on every write and tool call, effective-dated site scope grants, two-person approval for scope, role, authority and configuration changes (protected rights never grantable), hash-chained unified audit with scoped export, security activity with advisory flags, AI and tool governance, health, local snapshot restore check and a synthetic-only demo reset.',
+    agents: ['security'], mcpTools: ['get_effective_permissions', 'list_audit_events', 'get_audit_trace', 'get_security_exceptions', 'get_policy_version', 'get_system_health', 'get_backup_run_status', 'get_ai_config_status', 'draft_access_review', 'draft_policy_change'], feedsM01: 'Audit entries for every state change, MCP call and approval.' },
 ];
 
 export const moduleById = (id: ModuleId) => MODULES.find((m) => m.id === id)!;

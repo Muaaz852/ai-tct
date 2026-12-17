@@ -10,7 +10,7 @@
  */
 import { HOUR, MIN, fmtDuration, ms, nowISO, nowMs } from '../domain/clock';
 import { candidatesFor, ownerFor } from '../domain/metrics';
-import { assertSite, can, inScope, PermissionError, ROLES, rolesWith, type Permission } from '../domain/rbac';
+import { assertSite, can, inScope, PermissionError, ROLES, rolesWith, type Permission, activeAccount } from '../domain/rbac';
 import type {
   ActionPreviewRecord, ActionType, AssignmentProposal, AuditEntry, DB, ExceptionState, Fault, FollowUp, ID, RecordRef, TelemetryEvent, User, WorkOrder,
 } from '../domain/types';
@@ -256,6 +256,7 @@ export function evaluate(db: DB, user: User, input: PreviewInput) {
 // ---------- preview / cancel / commit ----------
 export function createPreview(user: User, input: PreviewInput, via: AuditEntry['via'] = 'UI'): ActionPreviewRecord {
   const db = store.get();
+  if (db.users.some((u) => u.id === user.id) && !activeAccount(db, user.id)) throw new ActionError('unauthorized', 'This account is suspended or revoked.');
   const ev = evaluate(db, user, input);
   return store.meta(user, via, (d) => {
     const pv: ActionPreviewRecord = {

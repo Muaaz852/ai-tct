@@ -33,6 +33,7 @@ export const AGENTS: Record<AgentId, { name: string; role: string }> = {
   inventory: { name: 'Inventory Agent', role: 'Parts blockers, stock ledger context, shortage outlook and internal purchase drafts; never reserves, buys or approves compatibility' },
   quality: { name: 'Quality Agent', role: 'Pending evidence and review summaries; never releases equipment' },
   reporting: { name: 'Reporting Agent', role: 'Operational summary from filtered data' },
+  security: { name: 'Security & Audit Agent', role: 'M18 permitted activity, denials, unusual patterns and failed actions with sources and uncertainty; drafts access reviews and policy changes; never grants access, reads secrets, activates policy, restores or resets' },
   integration: { name: 'Integration Assistant', role: 'M17 connection health, failure classification, stale-data and mapping-gap explanations from actual logs; drafts mapping candidates and follow-ups; never approves mappings, holds credentials or writes externally' },
   automation: { name: 'Automation Coordinator', role: 'M16 run and failure explanations, typed rule drafts and dry runs; the deterministic engine executes only approved rules, never self-approves or releases' },
   technician: { name: 'Technician Assistant', role: 'Planned for M07' },

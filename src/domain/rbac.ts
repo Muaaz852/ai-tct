@@ -1,3 +1,4 @@
+import { ms, nowMs } from './clock';
 import type { ModuleId, RoleId, User, DB, ID } from './types';
 
 export const ROLES: Record<RoleId, { label: string; summary: string }> = {
@@ -10,13 +11,14 @@ export const ROLES: Record<RoleId, { label: string; summary: string }> = {
   quality: { label: 'Quality / Release Reviewer', summary: 'Evidence review, deviations, required checks, rejection or authorized release.' },
   customer: { label: 'Customer / Operator', summary: 'Own equipment, service requests, agreed status and reports only.' },
   admin: { label: 'System Administrator', summary: 'Users, scopes, policies, integrations and audit. No technical release authority.' },
+  auditor: { label: 'Auditor (read-only)', summary: 'Scoped read-only audit trail, security activity and configuration history. No data changes.' },
 };
 
 const ALL_INTERNAL: ModuleId[] = ['M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M08', 'M09', 'M10', 'M11', 'M12', 'M13', 'M14', 'M15', 'M16', 'M17'];
 
 export const MODULE_ACCESS: Record<RoleId, ModuleId[]> = {
-  ops_manager: ALL_INTERNAL,
-  maint_manager: [...ALL_INTERNAL, 'M07'],
+  ops_manager: [...ALL_INTERNAL, 'M18'],
+  maint_manager: [...ALL_INTERNAL, 'M07', 'M18'], // M18: access approvals only
   supervisor: ['M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M07', 'M08', 'M09', 'M10', 'M11', 'M12', 'M13', 'M14', 'M15', 'M16', 'M17'],
   planner: ['M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M07', 'M08', 'M09', 'M10', 'M12', 'M13', 'M14', 'M15', 'M16'],
   technician: ['M01', 'M05', 'M06', 'M07', 'M02', 'M03', 'M04', 'M12', 'M14', 'M15', 'M16'],
@@ -24,6 +26,7 @@ export const MODULE_ACCESS: Record<RoleId, ModuleId[]> = {
   quality: ['M01', 'M02', 'M03', 'M04', 'M05', 'M07', 'M08', 'M09', 'M11', 'M12', 'M13', 'M14', 'M15', 'M16'],
   customer: ['M11', 'M03', 'M07'],
   admin: ['M01', 'M13', 'M14', 'M15', 'M16', 'M17', 'M18'],
+  auditor: ['M18'],
 };
 
 /** Discrete permissions checked by domain services and MCP tools alike. */
@@ -115,6 +118,11 @@ export type Permission =
   | 'int.view'
   | 'int.admin'
   | 'int.steward'
+  | 'admin.view'
+  | 'admin.manage'
+  | 'access.approve'
+  | 'audit.view'
+  | 'audit.export'
   | 'inv.view'
   | 'inv.stores'
   | 'inv.approve'
@@ -239,10 +247,32 @@ const PERMS: Record<Permission, RoleId[]> = {
   'int.view': ['ops_manager', 'maint_manager', 'supervisor', 'admin'],
   'int.admin': ['admin'],
   'int.steward': ['maint_manager', 'admin'],
+  // M18: security admin drafts and revokes; an executive (not the drafter) approves grants; auditors read audit only.
+  'admin.view': ['ops_manager', 'admin', 'auditor'],
+  'admin.manage': ['admin'],
+  'access.approve': ['ops_manager', 'maint_manager'],
+  'audit.view': ['ops_manager', 'admin', 'auditor'],
+  'audit.export': ['admin', 'auditor'],
 };
 
+/** Only these permissions can be added by an approved role change; technical, commercial and admin authority never can. */
+export const GRANTABLE: Permission[] = ['metrics.read', 'records.read', 'knowledge.read', 'pm.read', 'wo.read', 'plan.read', 'inv.view', 'quality.view', 'cust.view', 'rental.view', 'report.view', 'report.build', 'intel.view', 'auto.view', 'int.view', 'briefing.generate', 'exception.acknowledge', 'followup.request', 'observation.record', 'incident.report', 'incident.note', 'asset.lookup'];
+let overrides: { add: Set<string>; remove: Set<string> } = { add: new Set(), remove: new Set() };
+/** M18: approved role changes, applied from the store after every load and commit. */
+export function setRoleOverrides(changes: { role: RoleId; perm: string; op: 'add' | 'remove'; status: string }[] = []) {
+  const live = changes.filter((c) => c.status === 'Active');
+  overrides = { add: new Set(live.filter((c) => c.op === 'add' && (GRANTABLE as string[]).includes(c.perm)).map((c) => `${c.role}:${c.perm}`)), remove: new Set(live.filter((c) => c.op === 'remove').map((c) => `${c.role}:${c.perm}`)) };
+}
 export function can(role: RoleId, perm: Permission): boolean {
-  return PERMS[perm].includes(role);
+  const k = `${role}:${perm}`;
+  if (overrides.remove.has(k)) return false;
+  return overrides.add.has(k) || (PERMS[perm]?.includes(role) ?? false);
+}
+export const PERM_LIST = () => Object.keys(PERMS) as Permission[];
+/** Account is usable only when it exists in the store and is Active (missing status = Active for seeded accounts). */
+export function activeAccount(db: DB, userId: ID) {
+  const u = db.users.find((x) => x.id === userId);
+  return !!u && (u.status ?? 'Active') === 'Active';
 }
 export function rolesWith(perm: Permission): RoleId[] {
   return PERMS[perm];
@@ -251,8 +281,13 @@ export function canAccessModule(role: RoleId, m: ModuleId) {
   return MODULE_ACCESS[role].includes(m);
 }
 
+/** Base membership scope plus approved, currently effective scope grants (M18). Suspended or revoked accounts have none. */
 export function siteScope(user: User, db: DB): ID[] {
-  return user.siteScope === 'all' ? db.sites.map((s) => s.id) : user.siteScope;
+  if (db.users.some((u) => u.id === user.id) && !activeAccount(db, user.id)) return [];
+  const base = user.siteScope === 'all' ? db.sites.map((s) => s.id) : user.siteScope;
+  const at = nowMs();
+  const extra = (db.scopeGrants ?? []).filter((g) => g.userId === user.id && g.status === 'Active' && ms(g.from) <= at && (!g.to || ms(g.to) > at)).map((g) => g.siteId);
+  return extra.length ? [...new Set([...base, ...extra])] : base;
 }
 export function inScope(user: User, db: DB, siteId: ID) {
   return siteScope(user, db).includes(siteId);

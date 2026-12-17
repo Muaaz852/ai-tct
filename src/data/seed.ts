@@ -27,13 +27,14 @@ import { extendWithM14 } from './seed-knowledge';
 import { extendWithM15 } from './seed-intelligence';
 import { extendWithM16 } from './seed-automation';
 import { extendWithM17 } from './seed-integrations';
+import { extendWithM18 } from './seed-admin';
 import type {
   Asset, Availability, AutomationRule, AutomationRun, Customer, DB, DowntimeEvent, EquipmentTypeId, Fault, HoldReason, KnowledgeDoc, Notification, Part,
   PartRequest, PMInstance, PMPolicy, PMSchedule, Priority, QualityReview, ServiceRecord, SLAPolicy, Site, StockLevel, Technician, TelemetryEvent, User,
   WOStatus, WOType, WorkOrder,
 } from '../domain/types';
 
-export const SCHEMA_VERSION = 27;
+export const SCHEMA_VERSION = 28;
 
 const sites: Site[] = [
   { id: 'S-A', code: 'DSA', name: 'Demo Site A', region: 'Central region (fictional)', timezone: 'Asia/Riyadh', workshopName: 'Workshop A1' },
@@ -498,6 +499,7 @@ export function buildSeed(realAnchorMs: number): DB {
     intelRules: [], intelSignals: [], intelCases: [], modelVersions: [],
     autoRules: [], triggerEvents: [], ruleRuns: [], approvals: [], autoExceptions: [], deliveries: [], channels: [], notificationPrefs: [], autoSeen: undefined as never,
     sourceEvents: [], syncRuns: [], reconCases: [], connectorCommands: [], disabledTools: [],
+    environment: 'demo-synthetic', scopeGrants: [], accessRequests: [], roleChanges: [], configVersions: [], securityFlags: [], backupRuns: [], resetRuns: [],
   };
   extendWithM02(db);
   extendWithM03(db);
@@ -515,6 +517,7 @@ export function buildSeed(realAnchorMs: number): DB {
   extendWithM15(db);
   extendWithM16(db);
   extendWithM17(db);
+  extendWithM18(db);
   return db;
 }
 

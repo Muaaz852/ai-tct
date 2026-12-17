@@ -31,6 +31,7 @@ import { CopilotHome } from './ui/pages/copilot';
 import { IntelligencePage } from './ui/pages/intelligence';
 import { AutomationPage } from './ui/pages/automation';
 import { IntegrationsPage } from './ui/pages/integrations';
+import { AdministrationPage } from './ui/pages/administration';
 import { installAutomation } from './services/automation';
 import { CustomersPage } from './ui/pages/customers';
 import { PlanAssistant, PlanCalendar, PlanConflicts, PlanDispatch, PlanHistory, PlanMyShift, PlanOverview, PlanResources, PlanRoster } from './ui/pages/planning';
@@ -136,6 +137,7 @@ function App() {
   const technician = user.role === 'technician';
   const page = () => {
     if (sub === 'demo-settings') return <DemoSettings />;
+    if ((user.status ?? 'Active') !== 'Active') return <div className="page"><div className="callout warn">This demo account is {user.status?.toLowerCase()}. It has no access; open Demo controls to switch to another account.</div></div>;
     if (current.id === 'M02') return equipmentPage(sub, user.role === 'technician');
     if (current.id === 'M03') return breakdownsPage(sub, user.role);
     if (current.id === 'M04') return preventivePage(sub);
@@ -152,6 +154,7 @@ function App() {
     if (current.id === 'M15') return <IntelligencePage sub={sub} />;
     if (current.id === 'M16') return <AutomationPage sub={sub} />;
     if (current.id === 'M17') return <IntegrationsPage sub={sub} />;
+    if (current.id === 'M18') return <AdministrationPage sub={sub} />;
     if (current.id !== 'M01') return <PendingModule m={current} />;
     if (technician) return <TechnicianHome />;
     if (sub === 'operations-queue') return <QueuePage />;

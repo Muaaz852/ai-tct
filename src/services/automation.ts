@@ -9,7 +9,7 @@
 import { ms, nowISO, nowMs } from '../domain/clock';
 import { ACTION_CATALOG, EVENT_CATALOG, eventHash, evaluateConditions, MAX_DEPTH, PROHIBITED, ruleInScope, schedulePeriod, validateRule } from '../domain/automation';
 import { pmState } from '../domain/metrics';
-import { can, inScope, type Permission } from '../domain/rbac';
+import { can, inScope, type Permission, activeAccount } from '../domain/rbac';
 import { isOpen } from '../domain/workflow';
 import type { ActionPreviewRecord, ActionType, ApprovalRequest, AuditEntry, AutoException, AutoRuleVersion, DB, DeliveryAttempt, Notification, RuleRun, StepExec, TriggerEvent, User } from '../domain/types';
 import { nextId, store } from '../data/store';
@@ -37,7 +37,7 @@ type Pending = { notifications: Notification[]; deliveries: Omit<DeliveryAttempt
 const nowIso = () => nowISO();
 
 function recipients(db: DB, role: string, siteId?: string, ruleId?: string) {
-  return db.users.filter((u) => u.role === role && (!siteId || inScope(u, db, siteId)) && !db.notificationPrefs?.find((p) => p.userId === u.id)?.muted.includes(ruleId ?? ''));
+  return db.users.filter((u) => u.role === role && activeAccount(db, u.id) && (!siteId || inScope(u, db, siteId)) && !db.notificationPrefs?.find((p) => p.userId === u.id)?.muted.includes(ruleId ?? ''));
 }
 
 function summary(db: DB, siteIds: string[] | 'ALL') {

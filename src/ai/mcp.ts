@@ -15,13 +15,14 @@ import { KNOWLEDGE_TOOLS } from './mcp-knowledge';
 import { INTEL_TOOLS } from './mcp-intelligence';
 import { AUTOMATION_TOOLS } from './mcp-automation';
 import { INTEGRATION_TOOLS } from './mcp-integrations';
+import { ADMIN_TOOLS } from './mcp-admin';
 import { CUSTOMER_TOOLS } from './mcp-customers';
 import { HOUR, ms, nowISO, nowMs } from '../domain/clock';
 import {
   availabilityCounts, awaitingRelease, awaitingReview, candidatesFor, closedInPeriod, commitments, currentDowntime, downtime, fleetStatus, holdSince, openIncidents,
   partsBlocked, periodRange, pmCompliance, pmRows, repairTurnaround, rosterCounts, siteSummary, staleTelemetry, unassigned, woStatusCounts, workload, type PeriodId, type Scope,
 } from '../domain/metrics';
-import { can, inScope, ROLES, siteScope, type Permission } from '../domain/rbac';
+import { can, inScope, ROLES, siteScope, type Permission, activeAccount } from '../domain/rbac';
 import type { ActionType, AgentId, DB, EquipmentTypeId, McpInvocation, User } from '../domain/types';
 import { nextId, store } from '../data/store';
 import { ActionError, toActionError, type ErrorCode } from '../services/errors';
@@ -232,7 +233,7 @@ const TOOLS: ToolDef[] = [
   })),
 ];
 // M02 equipment tools share the same registry, permission checks and audit trace.
-TOOLS.push(...EQUIPMENT_TOOLS, ...INCIDENT_TOOLS, ...PM_TOOLS, ...WO_TOOLS, ...PLAN_TOOLS, ...MOBILE_TOOLS, ...QUALITY_TOOLS, ...INVENTORY_TOOLS, ...CUSTOMER_TOOLS, ...PORTAL_TOOLS, ...RENTAL_TOOLS, ...REPORTING_TOOLS, ...KNOWLEDGE_TOOLS, ...INTEL_TOOLS, ...AUTOMATION_TOOLS, ...INTEGRATION_TOOLS);
+TOOLS.push(...EQUIPMENT_TOOLS, ...INCIDENT_TOOLS, ...PM_TOOLS, ...WO_TOOLS, ...PLAN_TOOLS, ...MOBILE_TOOLS, ...QUALITY_TOOLS, ...INVENTORY_TOOLS, ...CUSTOMER_TOOLS, ...PORTAL_TOOLS, ...RENTAL_TOOLS, ...REPORTING_TOOLS, ...KNOWLEDGE_TOOLS, ...INTEL_TOOLS, ...AUTOMATION_TOOLS, ...INTEGRATION_TOOLS, ...ADMIN_TOOLS);
 
 export const toolCatalog = () => TOOLS.map(({ name, mode, description, permission, input, output }) => ({ name, mode, description, permission, input, output }));
 
@@ -244,6 +245,7 @@ export function invoke<T = any>(user: User, name: string, args: Record<string, u
   let summary = '';
   try {
     if (!tool) throw new ActionError('not_found', `Unknown tool ${name}.`);
+    if (store.get().users.some((x) => x.id === user.id) && !activeAccount(store.get(), user.id)) throw new ActionError('unauthorized', 'This account is suspended or revoked.');
     if (!can(user.role, tool.permission)) throw new ActionError('unauthorized', `${ROLES[user.role].label} cannot call ${name}.`);
     if (store.get().disabledTools?.includes(name)) throw new ActionError('unauthorized', `Tool ${name} is disabled by policy.`);
     const data = tool.run(store.get(), user, args) as T;
