@@ -19,7 +19,7 @@ export function myJobs(db: DB, user: User, f: JobFilter = 'all', q = '') {
   const slots = liveSlots(db);
   const d0 = riyadhDayStart(nowMs()), d1 = d0 + DAY;
   return db.workOrders
-    .filter((w) => (user.role === 'technician' ? w.assignedTechnicianId === user.technicianId : sites.includes(w.siteId)))
+    .filter((w) => user.role !== 'customer' && (user.role === 'technician' ? w.assignedTechnicianId === user.technicianId : sites.includes(w.siteId)))
     .map((w) => ({ w, slot: slots.find((s) => s.workOrderId === w.id) }))
     .filter(({ w, slot }) => {
       if (q && !`${w.id} ${w.assetId} ${w.title}`.toLowerCase().includes(q.toLowerCase())) return false;

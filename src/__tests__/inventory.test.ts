@@ -100,6 +100,8 @@ describe('Scenario 1: reserve → issue → return → disposition (P-106 at S-A
   });
   it('AC12/AC15/AC19: over-reserve blocked; stale preview refused; replay returns the same receipt', () => {
     expect(failed(pv('U-STK', 'inv_reserve', 'PR-508', { qty: 9 }))).toContain('Whole-unit quantity within outstanding need');
+    const foreign = db().buckets.find((b) => b.partId === 'P-108' && b.condition === 'Eligible' && b.qty > 0)!.id;
+    expect(failed(pv('U-STK', 'inv_reserve', 'PR-508', { qty: 1, bucketId: foreign }))).toContain('Chosen bucket holds this part at the job site');
     const stale = pv('U-STK', 'inv_reserve', 'PR-508', { qty: 2 });
     go('U-STK', 'inv_release', rsvOf('PR-506').id, { reason: 'Scope changed on WO-011' }, 'reservation');
     expectErr(() => commitPreview(u('U-STK'), stale.id), 'stale_snapshot');

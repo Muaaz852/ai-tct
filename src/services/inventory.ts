@@ -39,7 +39,7 @@ const restrictedBin = (db: DB, siteId: ID) => db.stores.find((s) => s.siteId ===
 
 /** Greedy allocation over eligible buckets (demo FIFO policy). Returns the plan; never over-allocates. */
 function allocate(db: DB, partId: ID, siteId: ID, qty: number, bucketId?: ID) {
-  const cands = bucketId ? db.buckets.filter((b) => b.id === bucketId && bucketFree(db, b) > 0) : eligibleBuckets(db, partId, siteId);
+  const cands = bucketId ? db.buckets.filter((b) => b.id === bucketId && b.partId === partId && b.siteId === siteId && bucketFree(db, b) > 0) : eligibleBuckets(db, partId, siteId);
   const plan: { b: StockBucket; qty: number }[] = [];
   let left = qty;
   for (const b of cands) { if (left <= 0) break; const take = Math.min(left, bucketFree(db, b)); plan.push({ b, qty: take }); left -= take; }
@@ -101,6 +101,7 @@ export function evaluateInventory(db: DB, user: User, input: EvalInput) {
       checks.push({ label: 'No unapproved compatibility record in the way', ok: !blockedCompat, detail: c.why });
       if (c.status !== 'Approved for demo' && !blockedCompat) warnings.push(`Applicability: ${c.why}. Reservation follows the M05 job requirement; it is not a compatibility approval.`);
       checks.push({ label: 'Whole-unit quantity within outstanding need', ok: Number.isInteger(qty) && qty >= 1 && qty <= q.outstanding, detail: `${Number.isNaN(qty) ? 'invalid' : qty} of ${q.outstanding} outstanding` });
+      if (str(p.bucketId)) { const pick = db.buckets.find((b) => b.id === str(p.bucketId)); checks.push({ label: 'Chosen bucket holds this part at the job site', ok: !!pick && pick.partId === r.partId && pick.siteId === r.siteId, detail: pick ? `${pick.id}: ${pick.partId} at ${pick.siteId}` : `${str(p.bucketId)} not found` }); }
       const al = Number.isInteger(qty) && qty > 0 ? allocate(db, r.partId, r.siteId, qty, str(p.bucketId) || undefined) : { plan: [], short: qty };
       checks.push({ label: 'Eligible stock available to reserve', ok: al.short === 0, detail: al.short === 0 ? al.plan.map((x) => `${x.b.bin} ×${x.qty}`).join(', ') : `${balances(db, r.partId, r.siteId).available} available, ${qty} asked. Reserve the available quantity and keep the rest as shortage.` });
       const skipped = db.buckets.filter((b) => b.partId === r.partId && b.siteId === r.siteId && b.qty > 0 && bucketFree(db, b) === 0);

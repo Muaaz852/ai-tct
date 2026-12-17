@@ -76,7 +76,7 @@ export function MobJob({ id, section = '' }: { id: string; section?: string }) {
   const db = useDb();
   const { user } = useApp();
   const w = db.workOrders.find((x) => x.id === id);
-  const visible = w && (user.role === 'technician' ? w.assignedTechnicianId === user.technicianId : (user.siteScope === 'all' || user.siteScope.includes(w.siteId)));
+  const visible = w && user.role !== 'customer' && (user.role === 'technician' ? w.assignedTechnicianId === user.technicianId : (user.siteScope === 'all' || user.siteScope.includes(w.siteId)));
   if (!w || !visible) return <MobileFrame title="Job not available" section="jobs"><div className="callout err" role="alert">{id} is not assigned to you or is outside your scope. Nothing about it is shown. If it was reassigned, any unsent drafts stay in More → Sync for review.</div></MobileFrame>;
   return (
     <MobileFrame title={`${w.id} · ${w.assetId}`} section="jobs">
