@@ -115,8 +115,9 @@ function Connections() {
 function Mapping() {
   const db = useDb(); const { user, requestAction } = useApp();
   const [pick, setPick] = useState<Record<string, string>>({});
-  const rows = db.mappings.filter((m) => m.status !== 'Confirmed' && m.status !== 'Retired');
-  const recent = db.mappings.filter((m) => m.status === 'Confirmed' && m.mappingVersion > 1);
+  const seeMap = (assetId: string | null) => (assetId ? sourceVisible(db, user, db.assets.find((a) => a.id === assetId)?.siteId) : user.siteScope === 'all');
+  const rows = db.mappings.filter((m) => m.status !== 'Confirmed' && m.status !== 'Retired' && seeMap(m.assetId ?? m.candidateAssetId ?? null));
+  const recent = db.mappings.filter((m) => m.status === 'Confirmed' && m.mappingVersion > 1 && seeMap(m.assetId));
   const free = db.assets.filter((a) => a.lifecycle === 'Active' && !a.telemetrySourceId && sourceVisible(db, user, a.siteId));
   return (
     <div className="page eq bd">
@@ -136,7 +137,7 @@ function Mapping() {
 }
 
 function Fields() {
-  const db = useDb();
+  const db = useDb(); const { user } = useApp();
   const sample = mockPages(db).flat().slice(0, 6);
   return (
     <div className="page eq bd">
@@ -147,7 +148,7 @@ function Fields() {
         <tbody>{FIELD_RULES.map((r) => <tr key={r.source}><td className="mono">{r.source}</td><td>{r.canonical}</td><td>{r.transform}</td><td>{r.onMissing}</td></tr>)}</tbody></table></div>
       <p className="faint" style={{ fontSize: 12 }}>No mapping writes availability, release, custody, PM dates or stock directly. Editing rules is a reviewed configuration change (not enabled in this demo).</p>
       <h2 className="card-title" style={{ marginTop: 12 }}>Synthetic payload samples (mock adapter, page 1–2)</h2>
-      <pre className="mono" style={{ fontSize: 11, whiteSpace: 'pre-wrap' }}>{JSON.stringify(sample.map(({ auth: _a, ...p }) => p), null, 1)}</pre>
+      {user.siteScope === 'all' ? <pre className="mono" style={{ fontSize: 11, whiteSpace: 'pre-wrap' }}>{JSON.stringify(sample.map(({ auth: _a, ...p }) => p), null, 1)}</pre> : <p className="faint">Samples span all sites and are shown to all-site integration staff only.</p>}
     </div>
   );
 }
@@ -295,7 +296,8 @@ function Assistant() {
   const [q, setQ] = useState('Why did the last sync have failures?');
   const [a, setA] = useState<{ summary: string; facts?: { text: string }[]; recommendation?: string; limitations?: string[]; status: string } | null>(null);
   const ask = () => setA(askAssistant(user, q, { siteIds: ['S-A', 'S-B', 'S-C'], period: '7d' }, { persist: false }).answer);
-  const audit = db.audit.filter((x) => x.via === 'Integration' || x.entity === 'integration' || x.entity === 'sourceEvent' || x.entity === 'reconCase').slice(-25).reverse();
+  const siteOf = (x: (typeof db.audit)[number]) => x.entity === 'sourceEvent' ? db.sourceEvents.find((e) => e.id === x.entityId)?.siteId : x.entity === 'reconCase' ? db.reconCases.find((r) => r.id === x.entityId)?.siteId : undefined;
+  const audit = db.audit.filter((x) => (x.via === 'Integration' || x.entity === 'integration' || x.entity === 'sourceEvent' || x.entity === 'reconCase') && sourceVisible(db, user, siteOf(x))).slice(-25).reverse();
   return (
     <div className="page eq bd">
       <PageTitle icon={<Bot size={20} strokeWidth={1.5} />} title="Integration assistant and audit" sub="Explains from actual logs; drafts mapping candidates and follow-ups for review. No credentials, no hidden writes." />
