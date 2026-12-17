@@ -33,10 +33,10 @@ export const AGENTS: Record<AgentId, { name: string; role: string }> = {
   inventory: { name: 'Inventory Agent', role: 'Parts blockers, stock ledger context, shortage outlook and internal purchase drafts; never reserves, buys or approves compatibility' },
   quality: { name: 'Quality Agent', role: 'Pending evidence and review summaries; never releases equipment' },
   reporting: { name: 'Reporting Agent', role: 'Operational summary from filtered data' },
-  automation: { name: 'Automation Coordinator', role: 'Executes approved drafts, notifications and follow-ups and verifies results' },
+  automation: { name: 'Automation Coordinator', role: 'M16 run and failure explanations, typed rule drafts and dry runs; the deterministic engine executes only approved rules, never self-approves or releases' },
   technician: { name: 'Technician Assistant', role: 'Planned for M07' },
   customer: { name: 'Customer Service Agent', role: 'M10 accounts, service commitments and customer-update drafts; M11 customer portal assistant (own requests, equipment, approved reports and guidance)' },
-  equipment_intel: { name: 'Equipment Intelligence Agent', role: 'Planned for M15' },
+  equipment_intel: { name: 'Equipment Intelligence Agent', role: 'M15 advisory signals with evidence, data quality and investigation drafts; no forecasts without a validated model, never changes status or release' },
   fleet: { name: 'Fleet Agent', role: 'M12 rental demand, deterministic candidate ranking, conflict and extension explanations, replacement options and demand forecast; never books, releases or extends on its own' },
 };
 

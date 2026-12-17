@@ -25,13 +25,14 @@ import { extendWithM12 } from './seed-rental';
 import { extendWithM13 } from './seed-reporting';
 import { extendWithM14 } from './seed-knowledge';
 import { extendWithM15 } from './seed-intelligence';
+import { extendWithM16 } from './seed-automation';
 import type {
   Asset, Availability, AutomationRule, AutomationRun, Customer, DB, DowntimeEvent, EquipmentTypeId, Fault, HoldReason, KnowledgeDoc, Notification, Part,
   PartRequest, PMInstance, PMPolicy, PMSchedule, Priority, QualityReview, ServiceRecord, SLAPolicy, Site, StockLevel, Technician, TelemetryEvent, User,
   WOStatus, WOType, WorkOrder,
 } from '../domain/types';
 
-export const SCHEMA_VERSION = 25;
+export const SCHEMA_VERSION = 26;
 
 const sites: Site[] = [
   { id: 'S-A', code: 'DSA', name: 'Demo Site A', region: 'Central region (fictional)', timezone: 'Asia/Riyadh', workshopName: 'Workshop A1' },
@@ -494,6 +495,7 @@ export function buildSeed(realAnchorMs: number): DB {
     reportRuns: [], reportTemplates: [], reportRevisions: [], reportSchedules: [],
     conversations: [], savedQuestions: [], assistantFeedback: [], indexJobs: [], evalRuns: [], aiConfig: undefined as never,
     intelRules: [], intelSignals: [], intelCases: [], modelVersions: [],
+    autoRules: [], triggerEvents: [], ruleRuns: [], approvals: [], autoExceptions: [], deliveries: [], channels: [], notificationPrefs: [], autoSeen: undefined as never,
   };
   extendWithM02(db);
   extendWithM03(db);
@@ -509,6 +511,7 @@ export function buildSeed(realAnchorMs: number): DB {
   extendWithM13(db);
   extendWithM14(db);
   extendWithM15(db);
+  extendWithM16(db);
   return db;
 }
 

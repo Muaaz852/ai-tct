@@ -1027,6 +1027,8 @@ export interface Notification {
   dedupeKey: string;
   toCustomerId?: ID; // M11: customer-visible in-app notification for this account
   toUserId?: ID; // M11: restrict to one portal user
+  ackedAt?: ISO; // M16: acknowledgement is separate from read and from resolving the source record
+  ackedBy?: ID;
 }
 
 export interface AutomationRule {
@@ -1156,7 +1158,8 @@ export type ActionType = 'create_work_order_draft' | 'acknowledge_exception' | '
   | 'rnt_demand_submit' | 'rnt_demand_review' | 'rnt_reserve' | 'rnt_cancel' | 'rnt_handover' | 'rnt_return' | 'rnt_return_review' | 'rnt_extend' | 'rnt_replace'
   | 'rpt_template' | 'rpt_revision' | 'rpt_approve' | 'rpt_publish' | 'rpt_revoke' | 'rpt_schedule' | 'rpt_schedule_run'
   | 'kb_revoke'
-  | 'intel_review' | 'intel_case' | 'intel_outcome' | 'intel_rule';
+  | 'intel_review' | 'intel_case' | 'intel_outcome' | 'intel_rule'
+  | 'auto_rule';
 export interface ActionPreviewRecord {
   id: ID;
   actionType: ActionType;
@@ -1253,7 +1256,11 @@ export type RecordKind =
   | 'feedback'
   | 'intelSignal'
   | 'intelCase'
-  | 'intelRule';
+  | 'intelRule'
+  | 'autoRule'
+  | 'autoRun'
+  | 'autoApproval'
+  | 'autoException';
 
 export type ModuleId =
   | 'M01' | 'M02' | 'M03' | 'M04' | 'M05' | 'M06' | 'M07' | 'M08' | 'M09'
@@ -1436,6 +1443,16 @@ export interface DB {
   intelSignals: IntelSignal[];
   intelCases: InvestigationCase[];
   modelVersions: ModelVersion[];
+  // ---- M16 automation engine ----
+  autoRules: AutoRuleVersion[];
+  triggerEvents: TriggerEvent[];
+  ruleRuns: RuleRun[];
+  approvals: ApprovalRequest[];
+  autoExceptions: AutoException[];
+  deliveries: DeliveryAttempt[];
+  channels: ChannelConfig[];
+  notificationPrefs: { userId: ID; muted: ID[] }[];
+  autoSeen: string[]; // derived domain-event keys already turned into events (outbox watermark)
   counters: Record<string, number>;
   idempotency: Record<string, { at: ISO; resultRef: string }>;
 }
@@ -1618,3 +1635,44 @@ export interface ModelVersion {
   target: string; horizonDays: number; features: string[]; labelDefinition: string; trainingCutoff: ISO; cohort: string;
   approval: string; synthetic: true; notes: string;
 }
+
+// ---------------- M16 AI agents, automation & notifications ----------------
+export type AutoEventType = 'incident.validated' | 'pm.overdue' | 'signal.created' | 'parts.shortage' | 'job.submitted' | 'release.pending' | 'commitment.at_risk' | 'customer.report_received' | 'ingestion.failed' | 'schedule.tick' | 'notification.created';
+export type AutoActionType = 'notify_internal' | 'draft_work_order' | 'propose_investigation' | 'notify_external' | 'summary_notice';
+export interface AutoCondition { field: string; op: 'eq' | 'neq' | 'in' | 'gte' | 'lte' | 'is_true' | 'is_false'; value?: string | number | string[] }
+export interface AutoStep { type: AutoActionType | string; toRole?: RoleId; channel?: ChannelConfig['channel']; template?: string }
+export interface AutoRuleVersion {
+  id: ID; version: number; name: string; module: ModuleId; trigger: AutoEventType;
+  scope: ID[] | 'ALL'; match: 'all' | 'any'; conditions: AutoCondition[]; unknownBranch?: 'skip' | 'manual_review';
+  steps: AutoStep[]; owner?: RoleId; cooldownMinutes: number; maxAttempts: number;
+  schedule?: { time: string; tz: 'Asia/Riyadh' };
+  state: 'Draft' | 'In Review' | 'Active' | 'Paused' | 'Disabled' | 'Superseded' | 'Archived';
+  draftedBy: ID; approvedBy?: ID; effectiveFrom?: ISO; history: { at: ISO; by: ID; note: string }[];
+}
+export interface TriggerEvent {
+  id: ID; source: string; externalId: string; revision: number; type: AutoEventType; entity?: RecordRef; siteId?: ID;
+  payload: Record<string, string | number | boolean | null>; hash: string; occurredAt: ISO; receivedAt: ISO;
+  status: 'Queued' | 'Processed' | 'Quarantined'; lineage: { originRuleId?: ID; depth: number }; synthetic?: boolean;
+}
+export interface StepExec {
+  order: number; type: string; tier: 'A' | 'B' | 'C' | 'D' | 'E';
+  status: 'Succeeded' | 'Skipped' | 'Failed' | 'Awaiting approval' | 'Not sent' | 'Unknown outcome' | 'Blocked' | 'Rejected' | 'Expired';
+  attempts: number; receipt?: string; error?: string; errorClass?: AutoException['errorClass']; note?: string;
+}
+export interface RuleRun {
+  id: ID; ruleId: ID; ruleVersion: number; eventId: ID; dedupeKey: string; siteId?: ID;
+  state: 'Skipped' | 'Succeeded' | 'Partially succeeded' | 'Failed' | 'Awaiting approval' | 'Cancelled' | 'Suppressed (loop guard)' | 'Manual review';
+  reason?: string; conditions: { text: string; result: 'true' | 'false' | 'unknown' }[]; steps: StepExec[];
+  startedAt: ISO; endedAt?: ISO; correlationId: string; manual?: boolean;
+}
+export interface ApprovalRequest {
+  id: ID; runId: ID; stepOrder: number; proposal: { actionType: ActionType; target: { kind: RecordKind | 'new'; id: ID }; params: Record<string, unknown> };
+  targetVersion: string; summary: string; siteId?: ID; requiredPerm: string; createdAt: ISO; expiresAt: ISO;
+  status: 'Pending' | 'Approved' | 'Rejected' | 'Expired' | 'Conflict'; decidedBy?: ID; decidedAt?: ISO; reason?: string; receipt?: string;
+}
+export interface AutoException {
+  id: ID; runId: ID; stepOrder: number; errorClass: 'transient' | 'validation' | 'conflict' | 'permission' | 'unavailable' | 'unknown';
+  detail: string; ownerRole: RoleId; siteId?: ID; state: 'Open' | 'Dead-letter' | 'Resolved'; attempts: number; resolution?: string; at: ISO;
+}
+export interface DeliveryAttempt { id: ID; runId: ID; channel: ChannelConfig['channel']; recipient: string; status: 'Delivered (in-app)' | 'Not sent (channel not configured)' | 'Unknown (awaiting provider status)' | 'Delivered (sandbox)' | 'Not sent (recipient revoked)'; at: ISO }
+export interface ChannelConfig { channel: 'In-app' | 'Email' | 'SMS' | 'WhatsApp' | 'Push'; state: 'Configured' | 'Not configured' | 'Sandbox'; note: string }

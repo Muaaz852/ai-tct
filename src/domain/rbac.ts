@@ -18,10 +18,10 @@ export const MODULE_ACCESS: Record<RoleId, ModuleId[]> = {
   ops_manager: ALL_INTERNAL,
   maint_manager: [...ALL_INTERNAL, 'M07'],
   supervisor: ['M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M07', 'M08', 'M09', 'M10', 'M11', 'M12', 'M13', 'M14', 'M15', 'M16'],
-  planner: ['M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M07', 'M08', 'M09', 'M10', 'M12', 'M13', 'M14', 'M15'],
-  technician: ['M01', 'M05', 'M06', 'M07', 'M02', 'M03', 'M04', 'M12', 'M14', 'M15'],
-  storekeeper: ['M01', 'M02', 'M03', 'M04', 'M05', 'M07', 'M09', 'M13', 'M14'],
-  quality: ['M01', 'M02', 'M03', 'M04', 'M05', 'M07', 'M08', 'M09', 'M11', 'M12', 'M13', 'M14', 'M15'],
+  planner: ['M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M07', 'M08', 'M09', 'M10', 'M12', 'M13', 'M14', 'M15', 'M16'],
+  technician: ['M01', 'M05', 'M06', 'M07', 'M02', 'M03', 'M04', 'M12', 'M14', 'M15', 'M16'],
+  storekeeper: ['M01', 'M02', 'M03', 'M04', 'M05', 'M07', 'M09', 'M13', 'M14', 'M16'],
+  quality: ['M01', 'M02', 'M03', 'M04', 'M05', 'M07', 'M08', 'M09', 'M11', 'M12', 'M13', 'M14', 'M15', 'M16'],
   customer: ['M11', 'M03', 'M07'],
   admin: ['M01', 'M13', 'M14', 'M15', 'M16', 'M17', 'M18'],
 };
@@ -109,6 +109,9 @@ export type Permission =
   | 'intel.view'
   | 'intel.review'
   | 'intel.govern'
+  | 'auto.view'
+  | 'auto.admin'
+  | 'auto.approve'
   | 'inv.view'
   | 'inv.stores'
   | 'inv.approve'
@@ -225,6 +228,10 @@ const PERMS: Record<Permission, RoleId[]> = {
   'intel.view': ['ops_manager', 'maint_manager', 'supervisor', 'planner', 'quality', 'technician', 'admin'],
   'intel.review': ['ops_manager', 'maint_manager', 'supervisor'],
   'intel.govern': ['maint_manager', 'admin'],
+  // M16: admins manage drafts and pauses; domain owners approve versions (never their own draft).
+  'auto.view': ['ops_manager', 'maint_manager', 'supervisor', 'planner', 'storekeeper', 'quality', 'admin'],
+  'auto.admin': ['maint_manager', 'admin'],
+  'auto.approve': ['ops_manager', 'maint_manager'],
 };
 
 export function can(role: RoleId, perm: Permission): boolean {
