@@ -29,27 +29,15 @@ export function inventoryBriefing(db: DB, user: User, opts: { unavailable?: bool
     limitations: ['Synthetic ledger; quantities are recalculated, never typed in', 'No supplier stock, price or delivery promise is known'] };
 }
 
-/** Example A: what is blocking this job (parts view). */
-export function explainJobParts(db: DB, woId: ID) {
-  const w = db.workOrders.find((x) => x.id === woId);
-  const reqs = db.partRequests.filter((r) => r.workOrderId === woId && r.status !== 'Released');
-  const lines = reqs.map((r) => {
-    const q = requestQty(db, r);
-    const b = balances(db, r.partId, r.siteId);
-    const other = db.sites.filter((s) => s.id !== r.siteId).map((s) => ({ s, a: balances(db, r.partId, s.id).available })).filter((x) => x.a > 0);
-    return { r, q, b, other, text: `${r.id}: ${r.qty} ${partOf(db, r.partId)?.unit} ${partOf(db, r.partId)?.name}: reserved ${q.reserved}, issued ${q.issued}, outstanding ${q.outstanding}. ${sn(db, r.siteId)} has ${b.available} available${b.inTransitIn ? `, ${b.inTransitIn} in transit` : ''}.${other.length ? ` Eligible at ${other.map((x) => `${sn(db, x.s.id)} (${x.a})`).join(', ')}.` : ''}` };
-  });
-  return { workOrder: w, lines, blocked: lines.some((l) => l.q.outstanding > 0) };
-}
-
 /** Example D: purchase draft from a verified shortage. Not persisted here; a human saves and submits it. */
-export function purchaseDraft(db: DB, requestId: ID) {
+export function purchaseDraft(db: DB, requestId: ID, user?: User) {
   const r = db.partRequests.find((x) => x.id === requestId);
   if (!r) return undefined;
   const q = requestQty(db, r);
   const b = balances(db, r.partId, r.siteId);
   const gap = procurementGap(db, { partId: r.partId, siteId: r.siteId, sourceRequestIds: [r.id] });
-  const other = db.sites.filter((s) => s.id !== r.siteId).map((s) => ({ id: s.id, a: balances(db, r.partId, s.id).available })).filter((x) => x.a > 0);
+  const scope = user ? new Set(user.siteScope === 'all' ? db.sites.map((s) => s.id) : user.siteScope) : undefined;
+  const other = db.sites.filter((s) => s.id !== r.siteId && (!scope || scope.has(s.id))).map((s) => ({ id: s.id, a: balances(db, r.partId, s.id).available })).filter((x) => x.a > 0);
   const existing = db.purchaseRequests.filter((p) => p.partId === r.partId && p.siteId === r.siteId && !['Rejected', 'Cancelled'].includes(p.status));
   return {
     mode: INV_AGENT_MODE, requestId: r.id, partId: r.partId, siteId: r.siteId, qty: gap,
@@ -76,7 +64,20 @@ export function shortageOutlook(db: DB, user: User, horizonWeeks = 1) {
 
 export function discrepancyReview(db: DB, user: User) {
   const sites = new Set(user.siteScope === 'all' ? db.sites.map((s) => s.id) : user.siteScope);
-  const failed = db.audit.filter((a) => a.outcome !== 'success' && /inv_|Reserve|Issue|Return|stock|Transfer|count/i.test(`${a.action} ${a.detail}`)).slice(-10);
+  // Only refused attempts on records whose site resolves inside the caller's scope; unresolvable entries are dropped, not shown.
+  const siteOf = (kind: string, id: ID): ID[] => {
+    switch (kind) {
+      case 'partRequest': return [db.partRequests.find((x) => x.id === id)?.siteId ?? ''];
+      case 'reservation': return [db.reservations.find((x) => x.id === id)?.siteId ?? ''];
+      case 'movement': return [db.movements.find((x) => x.id === id)?.siteId ?? ''];
+      case 'bucket': return [db.buckets.find((x) => x.id === id)?.siteId ?? ''];
+      case 'stockCount': return [db.counts.find((x) => x.id === id)?.siteId ?? ''];
+      case 'purchaseRequest': return [db.purchaseRequests.find((x) => x.id === id)?.siteId ?? ''];
+      case 'invTransfer': { const t = db.invTransfers.find((x) => x.id === id); return [db.stores.find((x) => x.id === t?.fromStoreId)?.siteId ?? '', db.stores.find((x) => x.id === t?.toStoreId)?.siteId ?? '']; }
+      default: return [];
+    }
+  };
+  const failed = db.audit.filter((a) => a.outcome !== 'success' && /inv_|Reserve|Issue|Return|stock|Transfer|count/i.test(`${a.action} ${a.detail}`) && siteOf(a.entity, a.entityId).some((x) => sites.has(x))).slice(-10);
   return {
     mode: INV_AGENT_MODE,
     variances: db.counts.filter((c) => sites.has(c.siteId) && c.status === 'Counted').map((c) => ({ id: c.id, text: `${c.id}: ${c.partId} ${c.bin} expected ${c.expected} at snapshot, counted ${c.counted}; ${c.reason ?? 'no reason'}. Needs independent review; I do not adjust.` })),

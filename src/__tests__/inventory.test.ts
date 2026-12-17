@@ -56,6 +56,14 @@ describe('M09 baseline', () => {
     expect(invoke(u('U-SUP-A'), 'get_part_request', { requestId: 'PR-502' }).ok).toBe(false);
     expect(invoke(u('U-CUS'), 'get_stock_snapshot', { partId: 'P-106' }).ok).toBe(false);
   });
+  it('AC07: discrepancy review and purchase drafts never show out-of-scope sites', () => {
+    expectErr(() => go('U-STK', 'inv_adjust', 'CNT-001', { decision: 'approve', reason: 'Recount confirmed shortfall' }, 'stockCount'), 'unauthorized');
+    const all = invoke(u('U-MM'), 'draft_discrepancy_review', {});
+    expect(all.ok && all.data.refusedAttempts.length).toBeGreaterThan(0);
+    const a = invoke(u('U-SUP-A'), 'draft_discrepancy_review', {});
+    expect(a.ok && a.data.refusedAttempts.length).toBe(0);
+    expect(purchaseDraft(db(), 'PR-501', u('U-SUP-B'))!.justification).not.toMatch(/Demo Site C/);
+  });
   it('AC34/AC35/AC36: missing reorder policy stays a gap; sparse history → forecast unavailable; P-107 has a backtested baseline', () => {
     expect(db().parts.find((p) => p.id === 'P-114')!.reorderPoint).toBeUndefined();
     const sparse = forecast(db(), 'P-106', 'S-A');

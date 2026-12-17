@@ -21,7 +21,7 @@ export function InvShortages() {
   const stores = can(user.role, 'inv.stores');
   const prs = db.purchaseRequests.filter((p) => sites.includes(p.siteId)).slice().reverse();
   const outlook = shortageOutlook(db, user, horizon);
-  const saveDraft = (requestId: string) => { const d = purchaseDraft(db, requestId); if (!d) return; try { const pr = createPurchaseDraft(user, { partId: d.partId, siteId: d.siteId, qty: d.qty, sourceRequestIds: [requestId], justification: d.justification, aiDrafted: true }); toast('ok', `${pr.id} saved as draft. Review it, then submit for internal approval.`); } catch (e) { toast('err', errText(e)); } };
+  const saveDraft = (requestId: string) => { const d = purchaseDraft(db, requestId, user); if (!d) return; try { const pr = createPurchaseDraft(user, { partId: d.partId, siteId: d.siteId, qty: d.qty, sourceRequestIds: [requestId], justification: d.justification, aiDrafted: true }); toast('ok', `${pr.id} saved as draft. Review it, then submit for internal approval.`); } catch (e) { toast('err', errText(e)); } };
   return (
     <div className="page eq bd">
       <PageTitle icon={<ShoppingCart size={20} strokeWidth={1.5} />} title={`${m.shortages.length} shortages · ${m.openPrs.length} internal purchase requests`} sub="Transfers from permitted sites come first. Purchase requests are internal only: cost, quote and lead time stay Unknown and no order, payment or supplier message is created." />
