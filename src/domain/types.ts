@@ -568,18 +568,20 @@ export interface WOSubmission {
   id: ID;
   workOrderId: ID;
   version: number;
+  inspectionRef?: string; // M08: INS id + template revision frozen with this version
+  inspectionSnapshot?: InspectionResult[]; // M08: immutable copy of the checklist at submission
   submittedAt: ISO;
   submittedBy: ID;
   tasksDone: number;
   tasksRequired: number;
   evidenceIds: ID[];
   laborMinutes: number;
-  outcome: 'Pending' | 'Correction requested' | 'Verified (demo fixture)';
+  outcome: 'Pending' | 'Correction requested' | 'Verified (demo fixture)' | 'Accepted';
   decidedBy?: ID;
   decidedAt?: ISO;
   reason?: string;
   reopenedTaskIds?: ID[];
-  verificationRef?: ID; // QV-… (demo fixture, not an M08 release)
+  verificationRef?: ID; // QD-… M08 acceptance decision (QV-… on legacy demo records)
 }
 
 export interface DowntimeEvent {
@@ -603,7 +605,25 @@ export interface QualityReview {
   reviewerRole: 'quality';
   status: 'Pending' | 'Correction requested' | 'Approved';
   missingItems: string[];
+  // ---- M08 fields (optional for older saves) ----
+  revision?: number; // submission version under review
+  assignedTo?: ID;
+  decidedBy?: ID;
+  decidedAt?: ISO;
+  decisionNote?: string;
 }
+
+// ---------- M08 inspection, quality review and authorized release ----------
+export interface InspectionItemDef { id: ID; label: string; kind: 'Observation' | 'Measurement (approved unit)' | 'Evidence'; required: boolean; evidenceRequired: boolean; naAllowed: boolean; ref: string }
+export interface InspectionTemplate { id: ID; revision: number; title: string; status: 'Draft' | 'In Review' | 'Approved' | 'Superseded' | 'Revoked'; appliesTo: EquipmentTypeId[]; kinds: InspectionKind[]; sourceRef: string; items: InspectionItemDef[]; independentRelease: boolean; approvedBy?: string; effectiveFrom: ISO; synthetic: true }
+export type InspectionKind = 'Post-breakdown' | 'Post-PM' | 'Corrective rework' | 'Periodic quality' | 'Onboarding / return';
+export interface InspectionResult { itemId: ID; outcome: 'Observed as required' | 'Not as required' | 'Not observed' | 'Not applicable'; note?: string; evidenceId?: ID; by: ID; at: ISO }
+export interface Inspection { id: ID; assetId: ID; siteId: ID; workOrderId: ID; kind: InspectionKind; templateId: ID; templateRevision: number; assignedTo?: ID; state: 'Draft' | 'In Progress' | 'Submitted' | 'Cancelled'; forSubmission: number; results: InspectionResult[]; submittedAt?: ISO; submittedBy?: ID; version: number }
+export interface QualityFinding { id: ID; reviewId: ID; workOrderId: ID; submissionVersion: number; itemRef?: string; type: 'Administrative gap' | 'Evidence gap' | 'Deviation'; severity: 'Minor' | 'Major'; description: string; correction: string; owner: ID; status: 'Open' | 'Resolved' | 'Dismissed'; resolution?: string; resolvedBy?: ID; createdBy: ID; at: ISO }
+export interface QualityDecision { id: ID; reviewId: ID; workOrderId: ID; submissionVersion: number; outcome: 'Assigned' | 'Correction requested' | 'Accepted'; by: ID; authorityId?: ID; note: string; at: ISO }
+export interface EquipmentHold { id: ID; assetId: ID; source: 'Customer report' | 'Quality finding' | 'Incident' | 'Manual'; sourceRef?: string; reason: string; state: 'Active' | 'Cleared'; ownerRole: RoleId; siteId: ID; openedBy: ID; openedAt: ISO; clearedBy?: ID; clearedAt?: ISO; clearNote?: string }
+export interface ReviewAuthority { id: ID; userId: ID; kind: 'Inspector' | 'Release'; siteIds: ID[]; typeIds: (EquipmentTypeId | 'ALL')[]; issuedBy: string; validFrom: ISO; expiresAt: ISO; revokedAt?: ISO; synthetic: true }
+export interface ReleaseRecord { id: ID; assetId: ID; siteId: ID; workOrderIds: ID[]; reviewIds: ID[]; submissionVersions: number[]; disposition: 'Return to service'; decidedBy: ID; authorityId: ID; reason: string; at: ISO; before: Availability; after: Availability; holdsChecked: ID[]; simulated: true }
 
 // ---------- Preventive maintenance ----------
 export interface PMPolicy {
@@ -995,8 +1015,9 @@ export type ActionType = 'create_work_order_draft' | 'acknowledge_exception' | '
   | 'pm_create_policy_draft' | 'pm_submit_policy' | 'pm_review_policy' | 'pm_confirm_enrollment' | 'pm_approve_enrollment' | 'pm_transition_enrollment' | 'pm_create_job_draft'
   | 'pm_plan_slot' | 'pm_decide_slot' | 'pm_acknowledge' | 'pm_request_followup' | 'pm_request_deferral' | 'pm_decide_deferral' | 'pm_ack_exception' | 'pm_parts_inquiry'
   | 'wo_create_draft' | 'wo_triage' | 'wo_assign' | 'wo_start' | 'wo_hold' | 'wo_resume' | 'wo_part_request' | 'wo_fulfil_part' | 'wo_submit'
-  | 'wo_request_correction' | 'wo_review_fixture' | 'wo_close' | 'wo_cancel'
-  | 'plan_slot_change' | 'plan_propose' | 'plan_publish' | 'plan_reject' | 'roster_exception_request' | 'roster_exception_decide' | 'schedule_ack';
+  | 'wo_request_correction' | 'wo_close' | 'wo_cancel'
+  | 'plan_slot_change' | 'plan_propose' | 'plan_publish' | 'plan_reject' | 'roster_exception_request' | 'roster_exception_decide' | 'schedule_ack'
+  | 'q_assign' | 'q_accept' | 'q_release' | 'q_hold_raise' | 'q_hold_clear';
 export interface ActionPreviewRecord {
   id: ID;
   actionType: ActionType;
@@ -1065,7 +1086,10 @@ export type RecordKind =
   | 'pmCompletion'
   | 'plan'
   | 'planSlot'
-  | 'rosterException';
+  | 'rosterException'
+  | 'inspection'
+  | 'hold'
+  | 'release';
 
 export type ModuleId =
   | 'M01' | 'M02' | 'M03' | 'M04' | 'M05' | 'M06' | 'M07' | 'M08' | 'M09'
@@ -1195,6 +1219,13 @@ export interface DB {
   plans: PlanVersion[];
   rosterExceptions: RosterException[];
   scheduleAcks: ScheduleAck[];
+  qTemplates: InspectionTemplate[];
+  inspections: Inspection[];
+  qFindings: QualityFinding[];
+  qDecisions: QualityDecision[];
+  holds: EquipmentHold[];
+  authorities: ReviewAuthority[];
+  releases: ReleaseRecord[];
   counters: Record<string, number>;
   idempotency: Record<string, { at: ISO; resultRef: string }>;
 }

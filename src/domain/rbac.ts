@@ -18,7 +18,7 @@ export const MODULE_ACCESS: Record<RoleId, ModuleId[]> = {
   ops_manager: ALL_INTERNAL,
   maint_manager: [...ALL_INTERNAL, 'M07'],
   supervisor: ['M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M07', 'M08', 'M09', 'M10', 'M12', 'M13', 'M14', 'M15', 'M16'],
-  planner: ['M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M07', 'M09', 'M12', 'M13', 'M14'],
+  planner: ['M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M07', 'M08', 'M09', 'M12', 'M13', 'M14'],
   technician: ['M01', 'M05', 'M06', 'M07', 'M02', 'M03', 'M04', 'M14'],
   storekeeper: ['M01', 'M02', 'M03', 'M04', 'M05', 'M07', 'M09', 'M13', 'M14'],
   quality: ['M01', 'M02', 'M03', 'M04', 'M05', 'M07', 'M08', 'M13', 'M14'],
@@ -92,7 +92,13 @@ export type Permission =
   | 'wo.parts.request'
   | 'wo.parts.fulfil'
   | 'wo.review.correct'
-  | 'wo.review.fixture'
+  | 'quality.view'
+  | 'quality.inspect'
+  | 'quality.assign'
+  | 'quality.accept'
+  | 'quality.release'
+  | 'quality.hold'
+  | 'quality.admin'
   | 'wo.close'
   | 'wo.cancel';
 
@@ -157,7 +163,14 @@ const PERMS: Record<Permission, RoleId[]> = {
   'wo.parts.request': ['technician', 'supervisor', 'planner', 'maint_manager'],
   'wo.parts.fulfil': ['storekeeper'],
   'wo.review.correct': ['quality', 'supervisor', 'maint_manager'],
-  'wo.review.fixture': ['quality'],
+  // M08: role permission is necessary but never sufficient; accept/release also need a valid scoped authority record.
+  'quality.view': ['ops_manager', 'maint_manager', 'supervisor', 'planner', 'quality', 'admin'],
+  'quality.inspect': ['technician', 'quality', 'supervisor'],
+  'quality.assign': ['quality', 'supervisor', 'maint_manager'],
+  'quality.accept': ['quality', 'supervisor'],
+  'quality.release': ['quality', 'supervisor', 'maint_manager'],
+  'quality.hold': ['ops_manager', 'maint_manager', 'supervisor', 'quality'],
+  'quality.admin': ['admin', 'maint_manager', 'quality'],
   'wo.close': ['supervisor', 'maint_manager'],
   'wo.cancel': ['supervisor', 'maint_manager'],
   // M06 planning and scheduling (technicians see and acknowledge only their own slots)

@@ -22,6 +22,7 @@ import { EQUIPMENT_ACTION_LABEL, equipmentTargetVersion, evaluateEquipment, exec
 import { evaluateIncident, executeIncident, INCIDENT_ACTION_LABEL, incidentTargetVersion, isIncidentAction } from './incidents';
 import { evaluatePm, executePm, isPmAction, PM_ACTION_LABEL, pmTargetVersion } from './pm';
 import { evaluateWo, executeWo, isWoAction, WO_ACTION_LABEL, woTargetVersion } from './workorders';
+import { evaluateQuality, executeQuality, HUMAN_ONLY, isQualityAction, Q_ACTION_LABEL, qualityTargetVersion } from './quality';
 import { bookSlot, defaultSlot, evaluatePlan, executePlan, isPlanAction, PLAN_ACTION_LABEL, planTargetVersion } from './planning';
 
 export const PREVIEW_TTL_MS = 10 * 60_000; // real time
@@ -37,6 +38,7 @@ export const ACTION_LABEL: Record<ActionType, string> = {
   ...(PM_ACTION_LABEL as Record<string, string>),
   ...(WO_ACTION_LABEL as Record<string, string>),
   ...(PLAN_ACTION_LABEL as Record<string, string>),
+  ...(Q_ACTION_LABEL as Record<string, string>),
   ...(EQUIPMENT_ACTION_LABEL as Record<Exclude<ActionType, 'acknowledge_exception' | 'assign_owner' | 'dismiss_exception' | 'request_follow_up' | 'create_work_order_draft' | 'submit_assignment_proposal' | 'approve_assignment'>, string>),
 };
 const PERM: Partial<Record<ActionType, Permission>> = {
@@ -72,6 +74,7 @@ const exState = (d: DB, key: string): ExceptionState => (d.exceptionState[key] ?
 export function targetVersion(db: DB, t: PreviewTarget, actionType?: ActionType): string {
   if (actionType && isWoAction(actionType)) return woTargetVersion(db, t);
   if (actionType && isPlanAction(actionType)) return planTargetVersion(db, t);
+  if (actionType && isQualityAction(actionType)) return qualityTargetVersion(db, t);
   if (['pmInstance', 'pmPolicy', 'pmEnrollment', 'pmProposal', 'pmException'].includes(t.kind)) return pmTargetVersion(db, t);
   if (t.kind === 'asset') return `${equipmentTargetVersion(db, t)}|pm${db.pmEnrollments.filter((e) => e.assetId === t.id).length}`;
   if (['fault', 'correlation', 'escalation', 'customerUpdate'].includes(t.kind)) return incidentTargetVersion(db, t);
@@ -99,6 +102,7 @@ export function duplicateJobFor(db: DB, d: DraftSpec): WorkOrder | undefined {
 export function evaluate(db: DB, user: User, input: PreviewInput) {
   if (isWoAction(input.actionType)) return { ...evaluateWo(db, user, input), ex: undefined as ExceptionItem | undefined };
   if (isPlanAction(input.actionType)) return { ...evaluatePlan(db, user, input), ex: undefined as ExceptionItem | undefined };
+  if (isQualityAction(input.actionType)) return { ...evaluateQuality(db, user, input), ex: undefined as ExceptionItem | undefined };
   if (isPmAction(input.actionType)) return { ...evaluatePm(db, user, input), ex: undefined as ExceptionItem | undefined };
   if (isIncidentAction(input.actionType)) return { ...evaluateIncident(db, user, input), ex: undefined as ExceptionItem | undefined };
   if (isEquipmentAction(input.actionType)) return { ...evaluateEquipment(db, user, input), ex: undefined as ExceptionItem | undefined };
@@ -261,6 +265,7 @@ export function commitPreview(user: User, previewId: ID, via: AuditEntry['via'] 
     }
     if (pv.status !== 'Open') throw new ActionError('validation', `Preview ${pv.id} is ${pv.status.toLowerCase()}. Create a new preview.`);
     if (pv.createdBy !== user.id) throw new ActionError('unauthorized', 'Only the user who reviewed the preview can confirm it.');
+    if (HUMAN_ONLY.includes(pv.actionType) && via !== 'UI') throw new ActionError('unauthorized', `${ACTION_LABEL[pv.actionType]} is a protected human decision; it cannot be confirmed through ${via}.`);
     if (Date.now() > pv.expiresAtReal) throw new ActionError('expired', `Preview ${pv.id} expired. Refresh and preview again.`);
     const input: PreviewInput = { actionType: pv.actionType, target: pv.target, params: pv.params };
     const ev = evaluate(db, user, input);
@@ -281,6 +286,7 @@ export function commitPreview(user: User, previewId: ID, via: AuditEntry['via'] 
     }
     if (isWoAction(pv.actionType)) return executeWo(user, pv, via);
     if (isPlanAction(pv.actionType)) return executePlan(user, pv, via);
+    if (isQualityAction(pv.actionType)) return executeQuality(user, pv, via);
     if (isPmAction(pv.actionType)) return executePm(user, pv, via);
     if (isIncidentAction(pv.actionType)) return executeIncident(user, pv, via);
     if (isEquipmentAction(pv.actionType)) return executeEquipment(user, pv, via);

@@ -638,7 +638,7 @@ export function recordVerifiedCompletion(user: User, c: CompletionInput, via: Au
     store.meta(user, via, (d) => { pushRun(d, { ruleId: 'AR-26', key, eventId: c.eventId, occurrenceId: inst.id, outcome: 'No-op (duplicate)', detail: `Replay: ${inst.id} already completed (${prior.id}). No new occurrence or history change.` }); });
     return { completionId: prior.id, replayed: true, nextOccurrenceId: prior.nextOccurrenceId, onTime: prior.onTime, lateDays: prior.lateDays, note: prior.nextNote };
   }
-  if (!c.verification || !/^QV-/.test(c.verification)) fail('validation', 'Completion needs a verification reference from the approved review (QV-…). A technician submission, a reminder click or an AI request cannot complete a PM or release equipment (M08 releases; PM completion does not).');
+  if (!c.verification || !/^(QV|QD)-/.test(c.verification)) fail('validation', 'Completion needs a verification reference from the accepted M08 review (QD-…; QV-… on legacy records). A technician submission, a reminder click or an AI request cannot complete a PM or release equipment (M08 releases; PM completion does not).');
   const job = jobFor(db, inst);
   if (!job || job.status === 'Cancelled') fail('validation', `No linked job evidence for ${inst.id}. Draft or link the PM job first.`);
   if (inst.needsData && inst.dueBasis !== 'date' && c.actualMeter == null) { /* allowed: handled below as review */ }

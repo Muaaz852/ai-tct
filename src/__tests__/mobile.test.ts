@@ -36,6 +36,8 @@ function completeWo016() {
     if (k.evidenceRequired) capture(t, 'evidence', 'WO-016', `Photo for ${k.id}`, { label: `Photo for ${k.id}`, taskId: k.id });
     capture(t, 'task', 'WO-016', k.id, { taskId: k.id, outcome: 'Done', note: 'Recorded by technician' });
   }
+  const evTask = tasksOf(db(), 'WO-016').find((k) => k.evidenceRequired)!.id;
+  for (const id of ['Q-01', 'Q-02', 'Q-03', 'Q-04']) capture(t, 'inspect', 'WO-016', id, { itemId: id, outcome: 'Observed as required', evidenceForTask: ['Q-01', 'Q-03'].includes(id) ? evTask : undefined });
   if (!db().woLabor.some((l) => l.workOrderId === 'WO-016' && l.status === 'Valid')) capture(t, 'labor', 'WO-016', 'Labor', { start: iso(nowMs() - 50 * MIN), end: iso(nowMs() - 5 * MIN), category: 'Repair' });
 }
 
@@ -209,7 +211,7 @@ describe('M07 job execution through shared M05 services', () => {
     expect(wo('WO-016').status).toBe('Awaiting Review');
     expect(db().assets.find((a) => a.id === 'BLT-201')!.availability).not.toBe('Available'); // awaiting authorized M08 release
     expect(askCopilot(tec(), 'release BLT-201', ALL).status).toBe('denied');
-    expect(createPreview(tec(), { actionType: 'wo_review_fixture', target: { kind: 'workOrder', id: 'WO-016' } }).checks.some((x) => !x.ok)).toBe(true);
+    expect(createPreview(tec(), { actionType: 'q_accept', target: { kind: 'workOrder', id: 'WO-016' }, params: { version: 1 } }).checks.some((x) => !x.ok)).toBe(true);
     const task = tasksOf(db(), 'WO-016').find((t) => t.required)!;
     commitPreview(u('U-QA'), pv('U-QA', 'wo_request_correction', 'WO-016', { reason: 'Photo does not show the roller clearly', taskIds: [task.id] }).id);
     expect(wo('WO-016').status).toBe('Correction Required');

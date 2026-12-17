@@ -22,17 +22,18 @@ import type { Receipt } from './operations';
 import { recordVerifiedCompletion } from './pm';
 import { bookSlot, defaultSlot } from './planning';
 import { liveSlots, overlaps } from '../domain/planning';
+import { inspectionFor, inspectionGaps, templateFor } from '../domain/quality';
 
-export const WO_ACTIONS: ActionType[] = ['wo_create_draft', 'wo_triage', 'wo_assign', 'wo_start', 'wo_hold', 'wo_resume', 'wo_part_request', 'wo_fulfil_part', 'wo_submit', 'wo_request_correction', 'wo_review_fixture', 'wo_close', 'wo_cancel'];
+export const WO_ACTIONS: ActionType[] = ['wo_create_draft', 'wo_triage', 'wo_assign', 'wo_start', 'wo_hold', 'wo_resume', 'wo_part_request', 'wo_fulfil_part', 'wo_submit', 'wo_request_correction', 'wo_close', 'wo_cancel'];
 export const isWoAction = (t: ActionType) => WO_ACTIONS.includes(t);
 export const WO_ACTION_LABEL: Record<string, string> = {
   wo_create_draft: 'Create work order draft', wo_triage: 'Triage work order', wo_assign: 'Assign technician', wo_start: 'Accept and start work', wo_hold: 'Put job on hold', wo_resume: 'Resume work',
   wo_part_request: 'Draft part request for stores', wo_fulfil_part: 'Record stores response (M09 fixture)', wo_submit: 'Submit for review', wo_request_correction: 'Request correction',
-  wo_review_fixture: 'Record verified review (demo fixture)', wo_close: 'Close work order (administrative)', wo_cancel: 'Cancel work order',
+  wo_close: 'Close work order (administrative)', wo_cancel: 'Cancel work order',
 };
 const PERM: Record<string, Permission> = {
   wo_create_draft: 'wo.createDraft', wo_triage: 'wo.triage', wo_assign: 'wo.assign', wo_start: 'wo.execute', wo_hold: 'wo.hold', wo_resume: 'wo.execute', wo_part_request: 'wo.parts.request', wo_fulfil_part: 'wo.parts.fulfil',
-  wo_submit: 'wo.execute', wo_request_correction: 'wo.review.correct', wo_review_fixture: 'wo.review.fixture', wo_close: 'wo.close', wo_cancel: 'wo.cancel',
+  wo_submit: 'wo.execute', wo_request_correction: 'wo.review.correct', wo_close: 'wo.close', wo_cancel: 'wo.cancel',
 };
 export const WO_TYPES: WOType[] = ['Corrective', 'Preventive', 'Inspection', 'Investigation'];
 export const HOLD_REASONS: HoldReason[] = ['Parts Unavailable', 'Access', 'Awaiting customer', 'Other'];
@@ -228,9 +229,12 @@ export function evaluateWo(db: DB, user: User, input: EvalInput): WoEval {
         checks.push({ label: 'You are the assigned technician', ok: ownsJob(user, w) });
         const gaps = submissionGaps(db, w);
         checks.push({ label: 'Record complete: required tasks, evidence, labor, parts', ok: gaps.length === 0, detail: gaps.length ? gaps.join('; ') : `${tasksOf(db, w.id).length} tasks, ${evidenceOf(db, w.id).length} evidence, ${(laborMinutes(db, w.id) / 60).toFixed(1)} h labor` });
+        const ins = inspectionFor(db, w.id);
+        const ig = ins ? inspectionGaps(db, ins) : [templateFor(db, asset) ? `Inspection checklist (${templateFor(db, asset)!.id} rev ${templateFor(db, asset)!.revision}) not started` : `No approved inspection template applies to ${asset.typeId}. Owner: Quality; an approved template is required before submission`];
+        checks.push({ label: 'Inspection checklist complete (M08)', ok: ig.length === 0, detail: ig.join('; ') || `${ins!.templateId} rev ${ins!.templateRevision}: ${ins!.results.length} items recorded` });
         const v = (latestSubmission(db, w.id)?.version ?? 0) + 1;
         const others = db.workOrders.filter((x) => x.id !== w.id && x.assetId === w.assetId && ACTIVE_ON_ASSET.includes(x.status));
-        changes.push(`Freeze submission v${v}; ${w.id}: ${w.status} → Awaiting Review; review queued for quality`);
+        changes.push(`Freeze submission v${v} with its inspection checklist; ${w.id}: ${w.status} → Awaiting Review; review queued for quality`);
         changes.push(asset.availability === 'Maintenance' && !others.length ? `${asset.id}: Maintenance → Awaiting Authorized Release. Not Available until an authorized M08 release.` : `${asset.id} stays ${asset.availability}${others.length ? ` (other active job ${others.map((x) => x.id).join(', ')})` : ''}`);
         break;
       }
@@ -245,16 +249,6 @@ export function evaluateWo(db: DB, user: User, input: EvalInput): WoEval {
         changes.push(`Submission v${sub?.version}: Pending → Correction requested (kept on record)`);
         changes.push(`Reopen ${valid.length} task(s); ${w.id} → Correction Required; technician notified`);
         if (asset.availability === 'Awaiting Authorized Release') changes.push(`${asset.id}: Awaiting Authorized Release → Maintenance`);
-        break;
-      }
-      case 'wo_review_fixture': {
-        const sub = latestSubmission(db, w.id);
-        checks.push({ label: 'Job awaiting review', ok: w.status === 'Awaiting Review', detail: w.status });
-        checks.push({ label: 'Latest submission pending', ok: sub?.outcome === 'Pending', detail: sub ? `v${sub.version} ${sub.outcome}` : 'No submission' });
-        const gaps = submissionGaps(db, w).filter((g) => !g.startsWith('An open hold'));
-        checks.push({ label: 'No evidence or task gaps', ok: gaps.length === 0, detail: gaps.join('; ') || 'Complete' });
-        changes.push(`Record verified review reference (QV-…) on submission v${sub?.version}. LABELED DEMO FIXTURE, not an M08 inspection or release.`);
-        changes.push(`${asset.id} stays ${asset.availability}. Release is not part of this action.`);
         break;
       }
       case 'wo_close': {
@@ -452,10 +446,13 @@ export function executeWo(user: User, pv: ActionPreviewRecord, via: AuditEntry['
         const tasks = d.woTasks.filter((t) => t.workOrderId === x.id);
         const sub = { id: nextId(d, 'SUB'), workOrderId: x.id, version: v, submittedAt: nowISO(), submittedBy: user.id, tasksDone: tasks.filter((t) => t.status === 'Done').length, tasksRequired: tasks.filter((t) => t.required).length,
           evidenceIds: d.woEvidence.filter((e) => e.workOrderId === x.id).map((e) => e.id), laborMinutes: laborMinutes(d, x.id), outcome: 'Pending' as const };
+        const ins = d.inspections.find((i) => i.id === inspectionFor(d, x.id)?.id);
+        if (ins) { ins.state = 'Submitted'; ins.forSubmission = v; ins.submittedAt = nowISO(); ins.submittedBy = user.id; ins.version++; Object.assign(sub, { inspectionRef: `${ins.id} · ${ins.templateId} rev ${ins.templateRevision}`, inspectionSnapshot: ins.results.map((r) => ({ ...r })) }); }
         d.woSubmissions.push(sub);
         const rv = reviewOf(d, x.id);
-        if (rv && rv.status !== 'Approved') { rv.status = 'Pending'; rv.submittedAt = nowISO(); rv.missingItems = []; }
-        else d.reviews.push({ id: nextId(d, 'QR'), workOrderId: x.id, assetId: x.assetId, submittedAt: nowISO(), reviewerRole: 'quality', status: 'Pending', missingItems: [] });
+        // One review per job; a resubmission opens a new revision on it (the old version stays on the submission record).
+        if (rv && rv.status !== 'Approved') { rv.status = 'Pending'; rv.submittedAt = nowISO(); rv.missingItems = []; rv.revision = v; }
+        else d.reviews.push({ id: nextId(d, 'QR'), workOrderId: x.id, assetId: x.assetId, submittedAt: nowISO(), reviewerRole: 'quality', status: 'Pending', missingItems: [], revision: v });
         const others = d.workOrders.filter((y) => y.id !== x.id && y.assetId === x.assetId && ACTIVE_ON_ASSET.includes(y.status));
         if (asset!.availability === 'Maintenance' && !others.length) setAvail(asset!, 'Awaiting Authorized Release', audit, `Work submitted on ${x.id}; awaiting authorized release (M08). Downtime stays open.`);
         notify(d, 'quality', x.siteId, `Review needed: ${x.id} v${v}`, `${x.assetId}: submission v${v}. Release only through M08.`, x.id, `wo-submit:${x.id}:v${v}`, 'AR-31');
@@ -470,24 +467,18 @@ export function executeWo(user: User, pv: ActionPreviewRecord, via: AuditEntry['
         const taskIds = (p.taskIds as string[]).map(String);
         sub.outcome = 'Correction requested'; sub.decidedBy = user.id; sub.decidedAt = nowISO(); sub.reason = str(p.reason); sub.reopenedTaskIds = taskIds;
         for (const t of d.woTasks.filter((y) => taskIds.includes(y.id))) { t.status = 'Reopened'; t.completedAt = undefined; }
-        const rv = reviewOf(d, x.id); if (rv) { rv.status = 'Correction requested'; rv.missingItems = [str(p.reason)]; }
+        const rv = reviewOf(d, x.id); if (rv) { rv.status = 'Correction requested'; rv.missingItems = [str(p.reason)]; rv.decidedBy = user.id; rv.decidedAt = nowISO(); }
+        const owner = d.users.find((u) => u.technicianId && u.technicianId === x.assignedTechnicianId)?.id ?? user.id;
+        const fid = nextId(d, 'QF');
+        d.qFindings.push({ id: fid, reviewId: rv?.id ?? '', workOrderId: x.id, submissionVersion: sub.version, itemRef: str(p.itemRef) || taskIds.join(', '), type: p.type === 'Deviation' ? 'Deviation' : p.type === 'Administrative gap' ? 'Administrative gap' : 'Evidence gap', severity: p.severity === 'Major' ? 'Major' : 'Minor', description: str(p.reason), correction: str(p.correction) || `Re-record ${taskIds.join(', ')} and resubmit`, owner, status: 'Open', createdBy: user.id, at: nowISO() });
+        d.qDecisions.push({ id: nextId(d, 'QD'), reviewId: rv?.id ?? '', workOrderId: x.id, submissionVersion: sub.version, outcome: 'Correction requested', by: user.id, note: `${fid}: ${str(p.reason)}`, at: nowISO() });
+        const ins = d.inspections.find((i) => i.id === inspectionFor(d, x.id)?.id); if (ins) { ins.state = 'In Progress'; ins.version++; }
         move(x, 'Correction Required', user.id, `Correction: ${str(p.reason)}`);
         if (asset!.availability === 'Awaiting Authorized Release') setAvail(asset!, 'Maintenance', audit, `Correction requested on ${x.id}`);
         notify(d, 'technician', x.siteId, `Correction requested: ${x.id}`, str(p.reason), x.id, `wo-correct:${x.id}:v${sub.version}`, 'AR-32', 'warning');
         run(d, 'AR-32', `wo-correct:${x.id}:v${sub.version}`, `${taskIds.length} task(s) reopened; technician notified; v${sub.version} kept.`);
         audit({ action: 'Correction requested', entity: 'workOrder', entityId: x.id, detail: `v${sub.version}: ${str(p.reason)} (reopened ${taskIds.join(', ')})`, before: 'Awaiting Review', after: 'Correction Required' });
         resultRef = x.id; message = `Correction requested on ${x.id}. Submission v${sub.version} kept; ${taskIds.length} task(s) reopened.`;
-        break;
-      }
-      case 'wo_review_fixture': {
-        const x = w!;
-        const sub = d.woSubmissions.find((s) => s.id === latestSubmission(d, x.id)!.id)!;
-        const ref = nextId(d, 'QV');
-        sub.outcome = 'Verified (demo fixture)'; sub.decidedBy = user.id; sub.decidedAt = nowISO(); sub.verificationRef = ref;
-        const rv = reviewOf(d, x.id); if (rv) { rv.status = 'Approved'; rv.missingItems = []; }
-        x.version++;
-        audit({ action: 'Verified review recorded (demo fixture)', entity: 'workOrder', entityId: x.id, detail: `${ref} on submission v${sub.version}. Fixture only: not an M08 inspection or release. ${x.assetId} unchanged.`, before: 'Pending', after: 'Verified (demo fixture)' });
-        resultRef = ref; message = `${ref} recorded for ${x.id} (demo fixture). Equipment is not released.`;
         break;
       }
       case 'wo_close': {

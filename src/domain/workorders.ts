@@ -77,14 +77,18 @@ export function submissionGaps(db: DB, w: WorkOrder): string[] {
 }
 
 /** Closure prerequisites (AC27/AC28). M05 never releases equipment; it only checks the verified review reference. */
+/** Accepted by M08 (or the legacy labeled demo fixture on older closed records). */
+export const isVerified = (s?: { outcome: string }) => s?.outcome === 'Accepted' || s?.outcome === 'Verified (demo fixture)';
+
 export function closureGaps(db: DB, w: WorkOrder): string[] {
   const out: string[] = [];
   if (w.status !== 'Awaiting Review') out.push(`Job is ${w.status}; only Awaiting Review jobs can be closed`);
   const sub = latestSubmission(db, w.id);
   if (!sub) out.push('No technician submission on record');
-  else if (sub.outcome !== 'Verified (demo fixture)') out.push(`Latest submission v${sub.version} is ${sub.outcome}; a verified review reference is required`);
+  else if (!isVerified(sub)) out.push(`Latest submission v${sub.version} is ${sub.outcome}; an accepted M08 review is required`);
   const rv = reviewOf(db, w.id);
-  if (!rv || rv.status !== 'Approved') out.push('No approved review reference (M08 review, or the labeled demo fixture)');
+  if (!rv || rv.status !== 'Approved') out.push('No accepted M08 quality review');
+  if (db.assets.find((a) => a.id === w.assetId)?.availability === 'Awaiting Authorized Release') out.push(`${w.assetId} is awaiting authorized release (M08); accepted review alone is not enough to close`);
   for (const t of tasksOf(db, w.id)) if (t.required && t.status !== 'Done' && t.status !== 'Not applicable') out.push(`Required task open: ${t.label}`);
   if (openHold(db, w.id)) out.push('Open hold');
   return out;
@@ -99,7 +103,7 @@ export function nextAction(db: DB, w: WorkOrder): string {
     case 'In Progress': { const g = submissionGaps(db, w); return g.length ? `Complete record (${g.length} gap${g.length > 1 ? 's' : ''}) then submit` : 'Submit for review'; }
     case 'On Hold': { const h = openHold(db, w.id); return h?.reason === 'Parts Unavailable' ? 'Stores: resolve part shortage, then resume' : `Resolve blocker (${h?.reason ?? w.holdReason ?? 'hold'}), then resume`; }
     case 'Completed by Technician': return 'Route to review';
-    case 'Awaiting Review': { const s = latestSubmission(db, w.id); return s?.outcome === 'Verified (demo fixture)' ? 'Administrative closure' : 'Quality review (M08) or correction request'; }
+    case 'Awaiting Review': { const s = latestSubmission(db, w.id); return !isVerified(s) ? 'Quality review (M08) or correction request' : db.assets.find((a) => a.id === w.assetId)?.availability === 'Awaiting Authorized Release' ? 'Authorized release (M08), then closure' : 'Administrative closure'; }
     case 'Correction Required': return 'Technician corrects and resubmits';
     default: return '—';
   }
@@ -143,7 +147,7 @@ export function queryWorkOrders(db: DB, user: User, f: WoFilters = {}, at = nowM
       const s = latestSubmission(db, w.id);
       if (f.review === 'pending' && w.status !== 'Awaiting Review') return false;
       if (f.review === 'correction' && w.status !== 'Correction Required') return false;
-      if (f.review === 'verified' && s?.outcome !== 'Verified (demo fixture)') return false;
+      if (f.review === 'verified' && !isVerified(s)) return false;
     }
     if (f.source && (w.source ?? 'Manual request') !== f.source) return false;
     if (f.overdue && !isOverdue(w, at)) return false;
@@ -185,9 +189,9 @@ export function serviceReportDraft(db: DB, w: WorkOrder, audience: 'internal' | 
   if (!sub) incomplete.push('No technician submission yet');
   if (!tasks.some((t) => t.status === 'Done')) incomplete.push('No completed tasks recorded');
   if (!ev.length) incomplete.push('No evidence attached');
-  const verified = sub?.outcome === 'Verified (demo fixture)';
+  const verified = isVerified(sub);
   const lines = [
-    `SERVICE REPORT — ${verified && w.status === 'Closed' ? 'DEMO (verified fixture, not an M08 release)' : 'DRAFT, NOT APPROVED'}`,
+    `SERVICE REPORT — ${verified && w.status === 'Closed' ? 'DEMO (accepted review on record; not a real-equipment release)' : 'DRAFT, NOT APPROVED'}`,
     `Job ${w.id} · ${w.type} · ${PRIORITY_LABEL[w.priority]} priority`,
     `Asset ${w.assetId}${a ? ` (${a.model})` : ''} · ${db.sites.find((s) => s.id === w.siteId)?.name ?? w.siteId}${audience === 'customer' ? '' : ` · customer ${db.customers.find((c) => c.id === w.customerId)?.name ?? '—'}`}`,
     '',

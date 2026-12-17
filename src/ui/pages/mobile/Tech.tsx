@@ -4,7 +4,8 @@ import { fmtDateTime, fmtTime, HOUR, MIN, ms, nowMs } from '../../../domain/cloc
 import { lastAccepted, modelOf } from '../../../domain/equipment';
 import { assetMatch, myJobs, SAMPLE_TRANSCRIPTS, structureNote, todayView, translateDraft, type JobFilter, type VoiceDraft } from '../../../domain/mobile';
 import { can } from '../../../domain/rbac';
-import type { ActionType, WorkOrder } from '../../../domain/types';
+import type { ActionType, InspectionResult, WorkOrder } from '../../../domain/types';
+import { inspectionFor, inspectionGaps, templateFor, templateOf } from '../../../domain/quality';
 import { evidenceOf, laborOf, latestSubmission, nextAction, openHold, partsOf, submissionGaps, tasksOf } from '../../../domain/workorders';
 import { lookupAsset } from '../../../services/equipment';
 import { capture, type OpKind } from '../../../services/mobile';
@@ -70,7 +71,7 @@ export function MobJobs() {
 }
 
 // ---------- S04 Job detail (+ S05, S06, S08, S09, S10, S11 sections) ----------
-const SECTIONS = [['', 'Overview'], ['tasks', 'Tasks'], ['evidence', 'Evidence'], ['notes', 'Voice & notes'], ['time', 'Time & parts'], ['submit', 'Submit']] as const;
+const SECTIONS = [['', 'Overview'], ['tasks', 'Tasks'], ['inspect', 'Inspection'], ['evidence', 'Evidence'], ['notes', 'Voice & notes'], ['time', 'Time & parts'], ['submit', 'Submit']] as const;
 export function MobJob({ id, section = '' }: { id: string; section?: string }) {
   const db = useDb();
   const { user } = useApp();
@@ -83,6 +84,7 @@ export function MobJob({ id, section = '' }: { id: string; section?: string }) {
       <Chips label="Job sections" value={section} onChange={(v) => { location.hash = go(`jobs/${w.id}${v ? `/${v}` : ''}`).slice(1); }} options={SECTIONS.map(([a, b]) => [a, b]) as [string, string][]} />
       {section === '' && <JobOverview w={w} />}
       {section === 'tasks' && <JobTasks w={w} />}
+      {section === 'inspect' && <JobInspection w={w} />}
       {section === 'evidence' && <JobEvidence w={w} />}
       {section === 'notes' && <JobNotes w={w} />}
       {section === 'time' && <JobTimeParts w={w} />}
@@ -170,6 +172,43 @@ function JobTasks({ w }: { w: WorkOrder }) {
     })}
     {!tasks.length && <Empty>No approved task list is bound to this job.</Empty>}
     <p className="faint" style={{ fontSize: 11.5 }}>Items come from the approved template only. Nothing is pre-filled or completed by AI.</p>
+  </>;
+}
+
+/** S04 (M08): inspection checklist on the phone. Explicit outcomes only; nothing defaults to a pass. */
+function JobInspection({ w }: { w: WorkOrder }) {
+  const db = useDb();
+  const { user } = useApp();
+  const save = useCapture(w);
+  const [open, setOpen] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<'' | InspectionResult['outcome']>('');
+  const [note, setNote] = useState('');
+  const [evid, setEvid] = useState('');
+  const ins = inspectionFor(db, w.id);
+  const tpl = ins ? templateOf(db, ins) : templateFor(db, db.assets.find((a) => a.id === w.assetId));
+  const ev = evidenceOf(db, w.id);
+  const editable = ownsJob(user, w) && w.status === 'In Progress';
+  const gaps = ins ? inspectionGaps(db, ins) : [];
+  const findings = db.qFindings.filter((f) => f.workOrderId === w.id && f.status === 'Open');
+  if (!tpl) return <div className="callout warn">No approved inspection template applies to this equipment type. Submission is blocked until Quality approves one (owner: Quality).</div>;
+  return <>
+    <div className="card"><b>{tpl.id} rev {tpl.revision}</b> <span className="badge sim">Approved for demo</span><div className="faint" style={{ fontSize: 12 }}>Source {tpl.sourceRef}. Generic demo items with no numeric limits. Recorded is not a pass, acceptance or release.</div>
+      {ins && <div style={{ fontSize: 12, marginTop: 4 }} className={gaps.length ? 'err-t' : ''}>{gaps.length ? `${gaps.length} item(s) still needed: ${gaps.join('; ')}` : 'All required items recorded'}</div>}</div>
+    {findings.map((f) => <div key={f.id} className="callout warn"><b>Correction requested ({f.id}, v{f.submissionVersion}):</b> {f.description}. {f.correction}. The earlier submission stays on record; record the corrected item below.</div>)}
+    {!editable && <div className="callout">{w.status === 'Correction Required' ? 'Tap "Restart for corrections" on Overview to record corrected items.' : w.status === 'Assigned' ? 'Start the job to record inspection items.' : `Inspection is read-only while the job is ${w.status}.`}</div>}
+    {tpl.items.map((it) => { const r = ins?.results.find((x) => x.itemId === it.id);
+      return <section key={it.id} className="card" aria-label={it.label}>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}><span className="mono faint" style={{ fontSize: 11 }}>{it.id}</span>{r ? <span className={`badge ${r.outcome === 'Observed as required' ? 'st-Available' : r.outcome === 'Not applicable' ? 'sev-Medium' : 'sev-High'}`}>{r.outcome}</span> : <span className="badge">Not recorded</span>}{it.required ? <span className="badge">Required</span> : <span className="badge sev-Low">Optional</span>}{it.evidenceRequired && <span className={`badge ${r?.evidenceId ? 'st-Available' : 'sev-Medium'}`}>{r?.evidenceId ? r.evidenceId : 'Evidence required'}</span>}</div>
+        <div style={{ marginTop: 6 }}>{it.label}</div>
+        {r?.note && <div className="faint" style={{ fontSize: 12 }}>Note: {r.note} · {fmtDateTime(r.at)}</div>}
+        {editable && (open === it.id ? <form style={{ display: 'grid', gap: 8, marginTop: 8 }} onSubmit={(e) => { e.preventDefault(); save('inspect', `${it.id} ${outcome}`, { itemId: it.id, outcome, note, ...(evid.startsWith('task:') ? { evidenceForTask: evid.slice(5) } : evid ? { evidenceId: evid } : {}) }, () => { setOpen(null); setOutcome(''); setNote(''); setEvid(''); }); }}>
+          <Chips label="Observed result" value={outcome} onChange={setOutcome} options={[['Observed as required', 'As required'], ['Not as required', 'Not as required'], ['Not observed', 'Not observed'], ...(it.naAllowed ? [['Not applicable', 'N/A'] as [InspectionResult['outcome'], string]] : [])]} />
+          <textarea className="input" rows={2} placeholder={outcome === 'Not applicable' ? 'Reason it does not apply (required)' : 'What you observed (optional)'} value={note} onChange={(e) => setNote(e.target.value)} aria-label="Observation note" />
+          {it.evidenceRequired && <label>Evidence for this item<select className="select" value={evid} onChange={(e) => setEvid(e.target.value)}><option value="">Choose evidence on this job…</option>{ev.map((x) => <option key={x.id} value={x.id}>{x.id} · {x.label}</option>)}{tasksOf(db, w.id).filter((t) => t.evidenceRequired).map((t) => <option key={t.id} value={`task:${t.id}`}>Latest evidence for {t.id} (links at sync)</option>)}</select></label>}
+          <div className="mob-actions"><button className="btn primary" disabled={!outcome || (outcome === 'Not applicable' && note.trim().length < 5)}>Save observation</button><button type="button" className="btn" onClick={() => setOpen(null)}>Cancel</button></div>
+        </form> : <button className="btn sm" style={{ marginTop: 8 }} onClick={() => { setOpen(it.id); setOutcome(''); setNote(''); setEvid(''); }}>{r ? 'Re-record…' : 'Record…'}</button>)}
+      </section>; })}
+    <p className="faint" style={{ fontSize: 11.5 }}>Only evidence on this job can be linked. Offline observations are drafts until synced; review and release need the server.</p>
   </>;
 }
 

@@ -13,6 +13,7 @@ import { closureGaps, queryWorkOrders, serviceReportDraft, submissionGaps, tasks
 import { ActionError } from '../services/errors';
 import { commitPreview, createPreview } from '../services/operations';
 import { completeTask, logLabor, recordEvidence } from '../services/workorders';
+import { recordInspectionResult } from '../services/quality';
 import { invoke } from '../ai/mcp';
 import { askCopilot } from '../ai/agents';
 
@@ -33,12 +34,18 @@ const advance = (h: number) => { const d = structuredClone(store.get()); d.clock
 const draftF101 = (extra: Record<string, unknown> = {}) => go('U-MM', 'wo_create_draft', 'workOrder', { assetId: 'GPU-024', type: 'Corrective', priority: 'P1', title: 'Output voltage out of tolerance', scope: 'Diagnose and repair the output regulation fault', source: 'Incident', faultId: 'F-101', ...extra }, 'new');
 
 /** Drives WO-011 (T-03, PM-linked) to a complete, submittable record. */
+/** Record every QT-01 item; evidence items link the first evidence on the job. */
+function inspectAll(woId: string, user = 'U-TEC') {
+  const ev = db().woEvidence.find((e) => e.workOrderId === woId)!.id;
+  for (const id of ['Q-01', 'Q-02', 'Q-03', 'Q-04']) recordInspectionResult(u(user), woId, id, 'Observed as required', '', ['Q-01', 'Q-03'].includes(id) ? ev : undefined);
+}
 function executeWo011() {
   go('U-TEC', 'wo_start', 'WO-011');
   for (const t of tasksOf(db(), 'WO-011')) {
     if (t.evidenceRequired) recordEvidence(u('U-TEC'), 'WO-011', { kind: 'Measurement', label: `${t.label} result`, text: 'Within the demo limit', taskId: t.id });
     completeTask(u('U-TEC'), 'WO-011', t.id, 'Done');
   }
+  inspectAll('WO-011');
   advance(1);
   logLabor(u('U-TEC'), 'WO-011', { start: new Date(nowMs() - 50 * MIN).toISOString(), end: new Date(nowMs() - 5 * MIN).toISOString(), category: 'Repair' });
 }
@@ -152,13 +159,18 @@ describe('submission, review and closure', () => {
     go('U-TEC', 'wo_start', 'WO-011');
     expectErr(() => completeTask(u('U-TEC'), 'WO-011', 'WO-011-T1', 'Done'), 'validation');
   });
-  it('full flow: submit, verified review fixture, close, and one PM completion', () => {
+  it('full flow: submit, M08 accept, authorized release, close, and one PM completion', () => {
     executeWo011();
     go('U-TEC', 'wo_submit', 'WO-011');
     expect(wo('WO-011').status).toBe('Awaiting Review');
     expect(closureGaps(db(), wo('WO-011')).length).toBeGreaterThan(0);
-    expectErr(() => go('U-SUP-A', 'wo_review_fixture', 'WO-011'), 'unauthorized');
-    go('U-QA', 'wo_review_fixture', 'WO-011');
+    expectErr(() => go('U-TEC', 'q_accept', 'WO-011', { version: 1, note: 'own work' }), 'unauthorized');
+    go('U-QA', 'q_accept', 'WO-011', { version: 1, note: 'Checklist and evidence reviewed' });
+    const asset = db().assets.find((a) => a.id === 'BTT-106')!;
+    if (asset.availability === 'Awaiting Authorized Release') {
+      expect(closureGaps(db(), wo('WO-011')).some((g) => /awaiting authorized release/.test(g))).toBe(true); // accepted review alone is not enough
+      commitPreview(u('U-SUP-A'), createPreview(u('U-SUP-A'), { actionType: 'q_release', target: { kind: 'asset', id: 'BTT-106' }, params: { attest: true, reason: 'All gates satisfied in demo' } }).id);
+    }
     expect(closureGaps(db(), wo('WO-011'))).toEqual([]);
     const avail = db().assets.find((a) => a.id === 'BTT-106')!.availability;
     go('U-SUP-A', 'wo_close', 'WO-011');
@@ -170,8 +182,8 @@ describe('submission, review and closure', () => {
     expect(db().pmCompletions.filter((c) => c.occurrenceId === 'PMI-BTT-106-T')).toHaveLength(1);
     expect(serviceReportDraft(db(), wo('WO-011'), 'customer').text).not.toMatch(/Labor recorded/);
   });
-  it('the review fixture is refused when evidence is missing (WO-024)', () => {
-    expect(failed(pv('U-QA', 'wo_review_fixture', 'WO-024'))).toContain('No evidence or task gaps');
+  it('M08 acceptance is refused when evidence is missing (WO-024)', () => {
+    expect(failed(pv('U-QA', 'q_accept', 'WO-024', { version: 1, note: 'Reviewed' }))).toContain('Record complete (tasks, evidence, labor, parts)');
   });
   it('correction keeps the old submission and reopens selected tasks', () => {
     const task = tasksOf(db(), 'WO-025')[0];

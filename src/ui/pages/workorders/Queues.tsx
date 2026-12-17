@@ -88,7 +88,7 @@ export function WoReviews() {
           </tr>; })}
         </tbody></table></div> : <Empty>Nothing waiting for review.</Empty>}
       </section>
-      {can(user.role, 'wo.review.fixture') && <p className="faint" style={{ fontSize: 12 }}>The verified review action records a labeled QV- reference fixture. Full inspection and authorized release arrive in M08.</p>}
+      {can(user.role, 'quality.view') && <p className="faint" style={{ fontSize: 12 }}>Acceptance and authorized release happen in <a href="#quality/queue">Inspection &amp; Quality (M08)</a>; this list is the M05 view of the same records.</p>}
     </div>
   );
 }

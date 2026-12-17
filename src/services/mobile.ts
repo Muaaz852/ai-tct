@@ -7,14 +7,15 @@
  * through the same M02/M05/M06 services the desktop uses. No last-writer-wins.
  */
 import { nowISO } from '../domain/clock';
-import type { ID, User, WOEvidence } from '../domain/types';
+import type { ID, InspectionResult, User, WOEvidence } from '../domain/types';
 import { store } from '../data/store';
 import { submitMeterObservation, type MeterInput } from './equipment';
 import { ActionError } from './errors';
+import { recordInspectionResult } from './quality';
 import { commitPreview, createPreview } from './operations';
 import { completeTask, logLabor, recordEvidence, type WOLaborCategory } from './workorders';
 
-export type OpKind = 'note' | 'evidence' | 'task' | 'labor' | 'meter' | 'ack' | 'submit';
+export type OpKind = 'note' | 'evidence' | 'task' | 'inspect' | 'labor' | 'meter' | 'ack' | 'submit';
 export type OpStatus = 'Queued' | 'Syncing' | 'Confirmed' | 'Conflict' | 'Rejected' | 'Upload failed' | 'Discarded';
 export interface PendingOp {
   opId: string; userId: ID; kind: OpKind; jobId?: ID; label: string; payload: Record<string, unknown>;
@@ -80,6 +81,8 @@ export function apply(user: User, op: PendingOp, trusted?: number): PendingOp {
       case 'note': ref = recordEvidence(user, op.jobId!, { kind: p.voice ? 'Voice note (manual transcript)' : 'Note', label: String(p.label ?? 'Field note'), text: String(p.text ?? ''), taskId: p.taskId as ID | undefined }); break;
       case 'evidence': ref = recordEvidence(user, op.jobId!, { kind: (p.kind as WOEvidence['kind']) ?? 'Photo (synthetic demo)', label: String(p.label ?? ''), text: p.text as string | undefined, taskId: p.taskId as ID | undefined }); break;
       case 'task': ref = completeTask(user, op.jobId!, String(p.taskId), p.outcome as 'Done' | 'Not applicable', p.note as string | undefined); break;
+      case 'inspect': { // evidenceForTask lets an offline inspection link evidence captured (and synced) earlier in the same queue
+        const evId = p.evidenceId ? String(p.evidenceId) : p.evidenceForTask ? [...store.get().woEvidence].reverse().find((e) => e.workOrderId === op.jobId && e.taskId === p.evidenceForTask)?.id : undefined; recordInspectionResult(user, op.jobId!, String(p.itemId), p.outcome as InspectionResult['outcome'], String(p.note ?? ''), evId); ref = `${p.itemId} recorded`; break; }
       case 'labor': ref = logLabor(user, op.jobId!, { start: String(p.start), end: String(p.end), category: p.category as WOLaborCategory, note: p.note as string | undefined }); break;
       case 'meter': { const r = submitMeterObservation(user, p as unknown as MeterInput); if (r.outcome === 'Rejected') return { ...x, status: 'Rejected', reason: r.reasons.join(' ') }; ref = `${r.id} (${r.outcome})`; break; }
       case 'ack': case 'submit': {

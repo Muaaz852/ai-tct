@@ -4,7 +4,7 @@ import { fmtDateTime, HOUR, MIN, ms, nowMs } from '../../../domain/clock';
 import { candidatesFor } from '../../../domain/metrics';
 import { can } from '../../../domain/rbac';
 import type { ActionType, WOEvidence, WorkOrder } from '../../../domain/types';
-import { closureGaps, evidenceOf, holdMinutes, isOverdue, laborMinutes, latestSubmission, nextAction, openHold, partsOf, PRIORITY_LABEL, reviewOf, serviceReportDraft, submissionGaps, tasksOf, templateOf, woVisible } from '../../../domain/workorders';
+import { closureGaps, isVerified, evidenceOf, holdMinutes, isOverdue, laborMinutes, latestSubmission, nextAction, openHold, partsOf, PRIORITY_LABEL, reviewOf, serviceReportDraft, submissionGaps, tasksOf, templateOf, woVisible } from '../../../domain/workorders';
 import { completeTask, correctLabor, logLabor, ownsJob, recordEvidence, type WOLaborCategory } from '../../../services/workorders';
 import { useApp, useDb } from '../../app-state';
 import { Empty, Fact } from '../../components/primitives';
@@ -38,9 +38,9 @@ export default function WoWorkspace({ id, tab = '' }: { id: string; tab?: string
     {btn(s === 'On Hold' && can(user.role, 'wo.execute') && mine, 'Resume', 'wo_resume', { resolution: '' }, true)}
     {btn(['Triaged', 'Assigned', 'In Progress', 'On Hold', 'Correction Required'].includes(s) && can(user.role, 'wo.parts.request') && mine, 'Request part', 'wo_part_request', { partId: '', qty: 1 })}
     {btn(s === 'In Progress' && can(user.role, 'wo.execute') && mine, 'Submit for review', 'wo_submit', undefined, true)}
-    {btn(s === 'Awaiting Review' && sub?.outcome === 'Pending' && can(user.role, 'wo.review.fixture'), 'Record verified review (fixture)', 'wo_review_fixture', undefined, true)}
+    {s === 'Awaiting Review' && can(user.role, 'quality.view') ? <a className="btn primary" href={`#quality/review/${w.id}`}>Open quality review (M08)</a> : null}
     {btn(s === 'Awaiting Review' && sub?.outcome === 'Pending' && can(user.role, 'wo.review.correct'), 'Request correction', 'wo_request_correction', { reason: '', taskIds: [] })}
-    {btn(s === 'Awaiting Review' && can(user.role, 'wo.close'), 'Close job', 'wo_close', { note: '' }, sub?.outcome === 'Verified (demo fixture)')}
+    {btn(s === 'Awaiting Review' && can(user.role, 'wo.close'), 'Close job', 'wo_close', { note: '' }, isVerified(sub))}
     {btn(['Draft', 'Triaged', 'Assigned', 'On Hold'].includes(s) && can(user.role, 'wo.cancel'), 'Cancel job', 'wo_cancel', { reason: '' })}
   </>;
   const base = `work-orders/${w.id}`;
@@ -266,7 +266,7 @@ function ReviewTab({ w }: T) {
       <section className="card" aria-label="Submissions">
         <div className="card-h"><h2>Submissions</h2></div>
         {subs.length ? <ul className="blist">{subs.map((s) => <li key={s.id}><span><b>v{s.version}</b> · {fmtDateTime(s.submittedAt)} by {who(db, s.submittedBy)} · {s.tasksDone}/{s.tasksRequired} required tasks · {s.evidenceIds.length} evidence · {hoursText(s.laborMinutes)}
-          <div><span className={`badge ${s.outcome === 'Verified (demo fixture)' ? 'st-Available' : s.outcome === 'Pending' ? 'sev-Medium' : 'sev-High'}`}>{s.outcome}</span> {s.decidedBy && <span className="faint" style={{ fontSize: 12 }}>{who(db, s.decidedBy)} · {fmtDateTime(s.decidedAt)}{s.reason ? ` · ${s.reason}` : ''}{s.verificationRef ? ` · ${s.verificationRef}` : ''}</span>}</div></span></li>)}</ul> : <Empty>Not submitted yet.</Empty>}
+          <div><span className={`badge ${isVerified(s) ? 'st-Available' : s.outcome === 'Pending' ? 'sev-Medium' : 'sev-High'}`}>{s.outcome}</span> {s.decidedBy && <span className="faint" style={{ fontSize: 12 }}>{who(db, s.decidedBy)} · {fmtDateTime(s.decidedAt)}{s.reason ? ` · ${s.reason}` : ''}{s.verificationRef ? ` · ${s.verificationRef}` : ''}</span>}</div></span></li>)}</ul> : <Empty>Not submitted yet.</Empty>}
       </section>
       <section className="card" aria-label="Closure">
         <div className="card-h"><h2>Review and closure</h2></div>

@@ -10,6 +10,7 @@ import { buildSeed, SCHEMA_VERSION } from './seed';
 import { extendWithM05 } from './seed-workorders';
 import { extendWithM06 } from './seed-planning';
 import { extendWithM07 } from './seed-mobile';
+import { extendWithM08 } from './seed-quality';
 
 const KEY = 'tct-gse-demo:db';
 type Listener = () => void;
@@ -26,7 +27,8 @@ function load(): DB {
       // M05 install keeps the user's M01–M04 demo changes: v14 data gains the M05 extension in place.
       if (parsed.schemaVersion === 14) { extendWithM05(parsed); parsed.schemaVersion = 15; }
       if (parsed.schemaVersion === 15) { setClock(parsed.clockMs); extendWithM06(parsed); parsed.schemaVersion = 16; }
-      if (parsed.schemaVersion === 16) { setClock(parsed.clockMs); extendWithM07(parsed); parsed.schemaVersion = SCHEMA_VERSION; }
+      if (parsed.schemaVersion === 16) { setClock(parsed.clockMs); extendWithM07(parsed); parsed.schemaVersion = 17; }
+      if (parsed.schemaVersion === 17) { setClock(parsed.clockMs); extendWithM08(parsed); parsed.schemaVersion = SCHEMA_VERSION; }
       if (parsed.schemaVersion === SCHEMA_VERSION) {
         setClock(parsed.clockMs);
         return parsed;
@@ -109,7 +111,7 @@ export const store = {
   },
 };
 
-const PAD: Record<string, number> = { WO: 3, F: 3, N: 3, AUD: 6, MCP: 5, FU: 3, AP: 3, PV: 4, BRF: 3, RUN: 4, DT: 4, TE: 4, MO: 5, MAP: 4, ASG: 4, TR: 3, OBS: 3, IMP: 3, DQ: 3, RPT: 4, IO: 4, TRG: 3, ESC: 3, EV: 4, COR: 3, CU: 3, PI: 3, EN: 4, PSP: 4, PCM: 4, PXE: 4, PRN: 4, EVD: 4, LAB: 4, HLD: 3, SUB: 3, QV: 4 };
+const PAD: Record<string, number> = { WO: 3, F: 3, N: 3, AUD: 6, MCP: 5, FU: 3, AP: 3, PV: 4, BRF: 3, RUN: 4, DT: 4, TE: 4, MO: 5, MAP: 4, ASG: 4, TR: 3, OBS: 3, IMP: 3, DQ: 3, RPT: 4, IO: 4, TRG: 3, ESC: 3, EV: 4, COR: 3, CU: 3, PI: 3, EN: 4, PSP: 4, PCM: 4, PXE: 4, PRN: 4, EVD: 4, LAB: 4, HLD: 3, SUB: 3, QV: 4, QF: 3, QD: 3, INS: 3, REL: 3, EH: 3 };
 export function nextId(d: DB, prefix: string, pad?: number): string {
   d.counters[prefix] = (d.counters[prefix] ?? 0) + 1;
   return `${prefix}-${String(d.counters[prefix]).padStart(pad ?? PAD[prefix] ?? 4, '0')}`;

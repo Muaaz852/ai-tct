@@ -19,6 +19,7 @@ import { RefChip } from './primitives';
 import { PmParams } from './PmParams';
 import { WoParams } from './WoParams';
 import { PlanParams } from './PlanParams';
+import { QualityParams } from './QualityParams';
 import { ZONES } from '../../data/seed-equipment';
 import { isPassive } from '../../domain/equipment';
 
@@ -250,6 +251,7 @@ function PreviewModal() {
             )}
             {input.actionType.startsWith('wo_') && <WoParams actionType={input.actionType} params={params} setParams={setParams} db={db} targetId={input.target.id} />}
             {/^(plan_|roster_|schedule_)/.test(input.actionType) && <PlanParams actionType={input.actionType} params={params} setParams={setParams} />}
+            {input.actionType.startsWith('q_') && <QualityParams actionType={input.actionType} params={params} setParams={setParams} />}
             {input.actionType.startsWith('pm_') && <PmParams actionType={input.actionType} params={params} setParams={setParams} db={db} targetId={input.target.id} />}
             {input.actionType === 'record_incident_closure' && (
               <div className="form-grid"><label className="full">Closure note (required)<input className="input" placeholder="e.g. Released by quality in M08; customer informed" value={String(params.note ?? '')} onChange={(e) => setParams({ ...params, note: e.target.value })} /></label></div>

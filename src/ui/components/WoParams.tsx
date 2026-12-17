@@ -75,6 +75,9 @@ export function WoParams({ actionType, params, setParams, db, targetId }: { acti
       const ids = Array.isArray(params.taskIds) ? params.taskIds.map(String) : [];
       return <div className="form-grid">
         {text('reason', 'What must be corrected (required, 10+ characters)', 'e.g. Functional check result is missing its measurement')}
+        {text('itemRef', 'Checklist item or evidence reference (M08 finding)', 'e.g. Q-03')}
+        <label>Finding type<select className="select" value={String(params.type ?? 'Evidence gap')} onChange={(e) => set('type', e.target.value)}><option>Evidence gap</option><option>Administrative gap</option><option>Deviation</option></select></label>
+        <label>Severity (demo policy)<select className="select" value={String(params.severity ?? 'Minor')} onChange={(e) => set('severity', e.target.value)}><option>Minor</option><option>Major</option></select></label>
         <fieldset className="full" style={{ border: 0, padding: 0, margin: 0 }}><legend style={{ fontSize: 12 }}>Tasks to reopen</legend>
           {w && tasksOf(db, w.id).map((t) => <label key={t.id} style={{ display: 'flex', gap: 6, alignItems: 'center', fontWeight: 400 }}>
             <input type="checkbox" checked={ids.includes(t.id)} onChange={(e) => set('taskIds', e.target.checked ? [...ids, t.id] : ids.filter((x) => x !== t.id))} />{t.label} <span className="faint">({t.status})</span></label>)}
