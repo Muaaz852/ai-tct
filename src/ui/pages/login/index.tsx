@@ -38,7 +38,7 @@ export function LoginPage({ expired }: { expired: boolean }) {
           {expired && <div className="login-expired" role="status"><Clock size={14} />Your session expired. Please sign in again.</div>}
           <div className="login-users" role="radiogroup" aria-label="Demo accounts">
             {db.users.map((u) => (
-              <button type="button" key={u.id} role="radio" aria-checked={pick === u.id} disabled={!active(u)} className="login-user" onClick={() => setPick(u.id)} onDoubleClick={() => { setPick(u.id); if (active(u)) { set({ userId: u.id }); location.hash = landingRoute(u); startSession(u.id); } }}>
+              <button type="button" key={u.id} role="radio" aria-label={`${u.name}, ${ROLES[u.role].label}`} aria-checked={pick === u.id} disabled={!active(u)} className="login-user" onClick={() => setPick(u.id)} onDoubleClick={() => { setPick(u.id); if (active(u)) { set({ userId: u.id }); location.hash = landingRoute(u); startSession(u.id); } }}>
                 <span className="login-av" aria-hidden>{initials(u.name)}</span>
                 <span className="login-who"><b>{u.name}</b><span>{ROLES[u.role].label}{u.customerScope ? ` · ${db.customers.find((c) => c.id === u.customerScope)?.name ?? u.customerScope}` : ''}</span><em>{active(u) ? portal(u) : `${u.status}: cannot sign in`}</em></span>
               </button>
