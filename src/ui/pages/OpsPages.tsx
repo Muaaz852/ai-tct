@@ -12,7 +12,7 @@ import { ActionError } from '../../services/errors';
 import { detectExceptions } from '../../services/exceptions';
 import { advanceClock, attemptRelease, demoFleetEvents, ingestFleetEvent, resetDemo, setFailNext, setGatewayOutage } from '../../services/operations';
 import { useApp, useDb } from '../app-state';
-import { BriefingBody, CopilotView } from '../components/Overlays';
+import { BriefingBody } from '../components/Overlays';
 import { Empty, RefChip, SimTag, WOBadge } from '../components/primitives';
 import { ActionQueue, ActivityFeed } from './CommandCenter';
 
@@ -85,10 +85,6 @@ export function ActivityPage() {
       <button hidden onClick={() => openDrawer({ type: 'copilot' })} />
     </div>
   );
-}
-
-export function CopilotPage() {
-  return <div className="page"><PageHead over="AI Copilot · operations scope (full knowledge base arrives in M14)" title="AI Copilot" /><div className="card"><CopilotView /></div></div>;
 }
 
 export function DemoSettings() {

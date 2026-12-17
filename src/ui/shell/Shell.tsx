@@ -34,7 +34,7 @@ const GROUP_ICON: Record<string, ReactNode> = {
 };
 
 const SECTIONS: { label: string; labelAr: string; ids: ModuleId[] }[] = [
-  { label: 'Workspace', labelAr: 'مساحة العمل', ids: ['M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M07', 'M08', 'M09', 'M10', 'M11', 'M12', 'M13'] },
+  { label: 'Workspace', labelAr: 'مساحة العمل', ids: ['M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M07', 'M08', 'M09', 'M10', 'M11', 'M12', 'M13', 'M14'] },
   { label: 'Coming soon', labelAr: 'قريباً', ids: ['M15', 'M16', 'M17', 'M18'] },
 ];
 
@@ -115,9 +115,6 @@ export function Sidebar({ current, sub }: { current: ModuleDef; sub: string }) {
                 )}
               </div>
             ))}
-            {s.label === 'Workspace' && (
-              <a href="#ai-copilot" className="nav-item" aria-current={sub === 'ai-copilot' ? 'page' : undefined} onClick={() => setMobileNav(false)}><Sparkles size={17} strokeWidth={1.5} /><span className="lbl">AI Copilot</span></a>
-            )}
             </div></>); })()}
           </div>
         );

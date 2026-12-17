@@ -259,6 +259,8 @@ export function evaluateEquipment(db: DB, user: User, input: { actionType: Actio
       if (!d) { notFound = `Document ${input.target.id} not found.`; break; }
       const approve = p.decision !== 'Reject';
       checks.push({ label: 'Document is pending review', ok: d.status === 'Pending review', detail: d.status });
+      checks.push({ label: 'Reviewer did not submit this revision', ok: d.submittedBy !== user.id, detail: d.submittedBy ? `Submitted by ${d.submittedBy}` : 'Seeded source' });
+      if (approve && d.extractionQuality === 'Low') checks.push({ label: 'Low-quality extraction checked against the original', ok: p.ackLowQuality === true, detail: d.extractionNote ?? 'Confirm units, model numbers and negations were compared with the original' });
       if (approve) {
         checks.push({ label: 'Applicability stated (model or asset)', ok: !!(d.modelIds?.length || d.assetIds?.length), detail: [...(d.modelIds ?? []), ...(d.assetIds ?? [])].join(', ') || 'Missing' });
         const cur = db.knowledge.find((k) => k.id === id && k.status === 'Approved (demo)');
@@ -512,6 +514,7 @@ export function executeEquipment(user: User, pv: ActionPreviewRecord, via: Audit
             audit({ action: 'Document superseded', entity: 'knowledge', entityId: `${id}@${old.revision}`, detail: `Superseded by rev ${rev}; kept for audit`, before: 'Approved', after: 'Superseded' });
           }
           doc.status = 'Approved (demo)'; doc.indexStatus = 'Indexed'; doc.reviewedBy = user.id; doc.reviewNote = String(p.note ?? 'Approved'); doc.effectiveFrom = nowISO();
+          d.indexJobs?.push({ id: nextId(d, 'IDX', 3), docKey: `${id}@${rev}`, stage: 'Indexed', mode: d.aiConfig?.retrieval ?? 'Keyword (demo)', chunks: doc.chunks.length, at: nowISO(), by: user.id, note: 'Keyword index (demo); no embedding provider configured' });
           for (const m of d.assetModels.filter((mm) => doc.modelIds?.includes(mm.id))) if (!m.docIds.includes(id)) m.docIds.push(id);
           d.automationRuns.push({ id: nextId(d, 'RUN'), ruleId: 'AR-15', at: nowISO(), idempotencyKey: `doc:${id}@${rev}`, outcome: 'Executed', detail: `Indexed ${id} rev ${rev}; earlier revision removed from default retrieval; cache invalidated.` });
           audit({ action: 'Document approved for use', entity: 'knowledge', entityId: pv.target.id, detail: `Applies to ${(doc.modelIds ?? doc.assetIds ?? []).join(', ')}`, before: 'Pending review', after: 'Approved' });
@@ -736,10 +739,10 @@ export function cancelImport(user: User, batchId: ID) {
 }
 
 // ---------- documents (S06) ----------
-export function submitDocumentForReview(user: User, input: { id: string; revision: string; title: string; docType: KnowledgeDoc['docType']; modelIds: ID[]; fileName: string; sizeKb: number; chunks: [string, string][]; language?: 'en' | 'ar' }, via: AuditEntry['via'] = 'UI'): KnowledgeDoc {
+export function submitDocumentForReview(user: User, input: { id: string; revision: string; title: string; docType: KnowledgeDoc['docType']; modelIds: ID[]; fileName: string; sizeKb: number; chunks: [string, string][]; language?: 'en' | 'ar'; extra?: Partial<KnowledgeDoc> }, via: AuditEntry['via'] = 'UI'): KnowledgeDoc {
   requirePerm(user, 'document.submit');
   const db = store.get();
-  if (!/\.(pdf|docx|txt)$/i.test(input.fileName)) throw new ActionError('validation', 'Unsupported file type. Use PDF, DOCX or TXT.');
+  if (!/\.(pdf|docx|txt|md)$/i.test(input.fileName)) throw new ActionError('validation', 'Unsupported file type. Use PDF, DOCX, TXT or MD.');
   if (input.sizeKb > 20_000) throw new ActionError('validation', 'File is larger than the 20 MB demo limit.');
   if (db.knowledge.some((k) => k.id === input.id && k.revision === input.revision)) throw new ActionError('duplicate_action', `${input.id} rev ${input.revision} already exists. Revisions are never overwritten.`);
   const current = db.knowledge.find((k) => k.id === input.id && k.status === 'Approved (demo)');
@@ -750,6 +753,7 @@ export function submitDocumentForReview(user: User, input: { id: string; revisio
       audience: current?.audience ?? ['ops_manager', 'maint_manager', 'supervisor', 'planner', 'technician', 'storekeeper', 'quality', 'admin'], source: 'Synthetic demo upload (not OEM material)', synthetic: true,
       language: input.language ?? 'en', indexStatus: 'Not indexed', owner: 'Maintenance engineering (demo)', fileRef: `demo://uploads/${input.fileName}`, submittedBy: user.id,
       chunks: input.chunks.map(([heading, text], i) => ({ id: `${input.id}@${input.revision}#${i + 1}`, heading, text })),
+      ...input.extra,
     };
     d.knowledge.push(doc);
     d.notifications.push({ id: nextId(d, 'N'), at: nowISO(), toRole: 'maint_manager', title: `Document awaiting review: ${input.id} rev ${input.revision}`, body: `${input.title}. ${current ? `Would supersede rev ${current.revision}.` : 'New document.'}`, severity: 'info', link: { kind: 'knowledge', id: `${input.id}@${input.revision}` }, read: false, dedupeKey: `docreview:${input.id}@${input.revision}` });

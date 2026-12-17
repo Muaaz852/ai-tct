@@ -1,3 +1,4 @@
+import { citationView } from '../../domain/knowledge';
 import { incidentState, incidentVisible, incPriority } from '../../domain/incidents';
 import { isTelemetryStale } from '../../domain/equipment';
 /**
@@ -29,7 +30,7 @@ export const KIND_LABEL: Record<RecordRef['kind'], string> = {
   pmPolicy: 'PM policy', pmEnrollment: 'PM enrollment', pmProposal: 'PM slot proposal', pmException: 'PM exception', pmRun: 'PM automation run', pmCompletion: 'PM completion',
   plan: 'Plan version', planSlot: 'Planned slot', rosterException: 'Roster exception', inspection: 'Inspection', hold: 'Equipment hold', release: 'Release record',
   part: 'Part', reservation: 'Reservation', invTransfer: 'Stock transfer', purchaseRequest: 'Internal purchase request', stockCount: 'Stock count', bucket: 'Stock bucket', movement: 'Stock movement',
-  site: 'Site', commitment: 'Service commitment', agreement: 'Agreement version', contact: 'Customer contact', commDraft: 'Customer update draft', publication: 'Customer report publication', caseMessage: 'Case message', rental: 'Rental', rentalDemand: 'Rental demand', reportRun: 'Report run', reportRevision: 'Report revision', reportSchedule: 'Report schedule', reportTemplate: 'Report template',
+  site: 'Site', commitment: 'Service commitment', agreement: 'Agreement version', contact: 'Customer contact', commDraft: 'Customer update draft', publication: 'Customer report publication', caseMessage: 'Case message', rental: 'Rental', rentalDemand: 'Rental demand', reportRun: 'Report run', reportRevision: 'Report revision', reportSchedule: 'Report schedule', reportTemplate: 'Report template', conversation: 'Copilot conversation', feedback: 'Copilot feedback',
 };
 
 export function recordTitle(db: DB, r: RecordRef): string {
@@ -341,8 +342,12 @@ function CustomerDetail({ id }: { id: string }) {
 
 function KnowledgeDetail({ id }: { id: string }) {
   const db = useDb();
+  const { user } = useApp();
   const c = chunkById(db, id);
-  if (!c) return <Empty>Source not found.</Empty>;
+  // M14: re-check scope and revision state each time a citation is opened.
+  const v = citationView(db, user, id.includes('#') ? id : `${id}#1`);
+  if (!c || v.state === 'Unavailable') return <Empty>This source is not available to you.</Empty>;
+  if (v.state === 'Revoked') return <div className="callout warn">{c.doc.id} rev {c.doc.revision}: {v.note}</div>;
   return (
     <>
       <div className="facts">
@@ -351,6 +356,7 @@ function KnowledgeDetail({ id }: { id: string }) {
         <Fact l="Effective">{fmtDateTime(c.doc.effectiveFrom)}</Fact>
         <Fact l="Source">{c.doc.source}</Fact>
       </div>
+      {v.state !== 'Current' && <div className="callout warn" style={{ marginBottom: 8 }}>{v.note}</div>}
       {c.doc.chunks.map((ch) => (
         <div key={ch.id} className={`card ${ch.id === id ? 'elevated' : ''}`} style={{ marginBottom: 8 }}>
           <div className="overline">§{ch.id.split('#')[1]} {ch.heading}</div>

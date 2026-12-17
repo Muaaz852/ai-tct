@@ -1,6 +1,7 @@
 import { AlertTriangle, ArrowLeft, Bot, CheckCircle2, Info, Lock, Send, Sparkles, X, XCircle } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { AGENTS, approverFor, askCopilot, suggestedActions, SUPPORTED_QUESTIONS, type CopilotAnswer, type SuggestedAction } from '../../ai/agents';
+import { AGENTS, approverFor, suggestedActions, SUPPORTED_QUESTIONS, type SuggestedAction } from '../../ai/agents';
+import { askAssistant, type AssistantAnswer } from '../../ai/copilot';
 import { activeProvider, PLANNED_PROVIDER } from '../../ai/llm';
 import { fmtDateTime } from '../../domain/clock';
 import { can, ROLES } from '../../domain/rbac';
@@ -178,8 +179,9 @@ export function BriefingBody({ id, compact }: { id: string; compact?: boolean })
 }
 
 // ---------------- Copilot ----------------
-interface Turn { q: string; a: CopilotAnswer }
+interface Turn { q: string; a: AssistantAnswer }
 const history: Turn[] = [];
+let drawerConversation: string | undefined; // M14: the drawer writes to the same private conversation store
 
 export function CopilotView({ initial, exceptionKey }: { initial?: string; exceptionKey?: string }) {
   const db = useDb();
@@ -189,7 +191,9 @@ export function CopilotView({ initial, exceptionKey }: { initial?: string; excep
   const asked = useRef('');
   const ask = (text: string) => {
     if (!text.trim()) return;
-    const a = askCopilot(user, text, scope, { exceptionKey });
+    const r = askAssistant(user, text, scope, { exceptionKey, conversationId: drawerConversation });
+    drawerConversation = r.conversationId;
+    const a = r.answer;
     history.push({ q: text, a });
     setTurns([...history]);
     setQ('');
@@ -212,7 +216,8 @@ export function CopilotView({ initial, exceptionKey }: { initial?: string; excep
   );
 }
 
-const STATUS_TXT: Record<CopilotAnswer['status'], { cls: string; txt: string }> = {
+const STATUS_TXT: Record<AssistantAnswer['status'], { cls: string; txt: string }> = {
+  clarify: { cls: 'warn', txt: 'Needs clarification' },
   answered: { cls: 'ok', txt: 'Answered from records' },
   limited: { cls: 'warn', txt: 'Limited: no approved source' },
   denied: { cls: 'err', txt: 'Denied by authorization' },

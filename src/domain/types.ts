@@ -993,12 +993,19 @@ export interface KnowledgeDoc {
   reviewedBy?: ID;
   reviewNote?: string;
   revision: string;
-  status: 'Approved (demo)' | 'Obsolete' | 'Draft' | 'Pending review' | 'Rejected';
+  status: 'Approved (demo)' | 'Obsolete' | 'Draft' | 'Pending review' | 'Rejected' | 'Revoked';
   effectiveFrom: ISO;
   supersededBy?: ID; // doc key with revision e.g. KB-OPS-001@C
   appliesTo: (EquipmentTypeId | 'ALL')[];
   audience: RoleId[]; // permission filter for retrieval
   customerIds?: ID[]; // M10: customer-restricted source (agreements); retrieved only inside that customer's scope
+  // M14 knowledge lifecycle
+  sourceClass?: 'Manufacturer' | 'Company policy' | 'Customer agreement' | 'Historical' | 'FAQ';
+  contentHash?: string; // fingerprint of the extracted text (duplicate detection)
+  extractionQuality?: 'Good' | 'Low';
+  extractionNote?: string;
+  conflictsWith?: string[]; // doc ids that disagree on the same topic (both cited, review required)
+  revokedBy?: ID; revokedAt?: ISO; revokeReason?: string;
   source: string;
   synthetic: true;
   chunks: { id: ID; heading: string; text: string }[];
@@ -1145,7 +1152,8 @@ export type ActionType = 'create_work_order_draft' | 'acknowledge_exception' | '
   | 'portal_request_submit' | 'portal_reply' | 'portal_feedback' | 'portal_clarify' | 'portal_publish' | 'portal_withdraw_decide'
   // M12 rental and fleet availability
   | 'rnt_demand_submit' | 'rnt_demand_review' | 'rnt_reserve' | 'rnt_cancel' | 'rnt_handover' | 'rnt_return' | 'rnt_return_review' | 'rnt_extend' | 'rnt_replace'
-  | 'rpt_template' | 'rpt_revision' | 'rpt_approve' | 'rpt_publish' | 'rpt_revoke' | 'rpt_schedule' | 'rpt_schedule_run';
+  | 'rpt_template' | 'rpt_revision' | 'rpt_approve' | 'rpt_publish' | 'rpt_revoke' | 'rpt_schedule' | 'rpt_schedule_run'
+  | 'kb_revoke';
 export interface ActionPreviewRecord {
   id: ID;
   actionType: ActionType;
@@ -1237,7 +1245,9 @@ export type RecordKind =
   | 'reportRun'
   | 'reportRevision'
   | 'reportSchedule'
-  | 'reportTemplate';
+  | 'reportTemplate'
+  | 'conversation'
+  | 'feedback';
 
 export type ModuleId =
   | 'M01' | 'M02' | 'M03' | 'M04' | 'M05' | 'M06' | 'M07' | 'M08' | 'M09'
@@ -1410,6 +1420,12 @@ export interface DB {
   reportTemplates: ReportTemplate[];
   reportRevisions: ReportRevision[];
   reportSchedules: ReportSchedule[];
+  conversations: Conversation[];
+  savedQuestions: SavedQuestion[];
+  assistantFeedback: AssistantFeedback[];
+  indexJobs: IndexJob[];
+  evalRuns: EvalRun[];
+  aiConfig: AiConfig;
   counters: Record<string, number>;
   idempotency: Record<string, { at: ISO; resultRef: string }>;
 }
@@ -1520,3 +1536,20 @@ export interface ReportSchedule {
   id: ID; name: string; templateId: ID; cadence: 'Daily' | 'Weekly' | 'Monthly'; siteIds: ID[]; reviewerRole: RoleId; state: 'Active' | 'Paused';
   createdBy: ID; createdAt: ISO; runs: { periodKey: string; runId: ID; at: ISO }[]; version: number; history: { at: ISO; by: ID; note: string }[];
 }
+
+// ---------- M14 copilot and knowledge ----------
+export interface CitationSnap { chunkId: string; docId: ID; revision: string; status: KnowledgeDoc['status'] }
+export interface ConversationTurn {
+  id: ID; at: ISO; question: string; intent: string; agent: AgentId; status: 'answered' | 'limited' | 'denied' | 'unsupported' | 'clarify';
+  summary: string; facts: { text: string; refs: RecordRef[] }[]; recommendation?: string; citations: CitationSnap[]; actions: { actionType: ActionType; target: ActionPreviewRecord['target']; params?: Record<string, unknown>; label: string }[];
+  limitations: string[]; mcpCallIds: ID[]; siteIds: ID[]; scopeLabel: string; mode: string;
+}
+export interface Conversation { id: ID; userId: ID; role: RoleId; title: string; context?: RecordRef; createdAt: ISO; updatedAt: ISO; archived: boolean; turns: ConversationTurn[] }
+export interface SavedQuestion { id: ID; userId: ID; text: string; createdAt: ISO }
+export interface AssistantFeedback {
+  id: ID; conversationId: ID; turnId: ID; userId: ID; kind: 'Helpful' | 'Not helpful' | 'Factual concern'; comment: string; citation?: string;
+  ownerRole: RoleId; status: 'Open' | 'Reviewed'; disposition?: string; reviewedBy?: ID; reviewedAt?: ISO; at: ISO; version: number;
+}
+export interface IndexJob { id: ID; docKey: string; stage: 'Indexed' | 'Removed' | 'Failed'; mode: string; chunks: number; at: ISO; by: ID; note: string }
+export interface EvalRun { id: ID; at: ISO; by: ID; mode: string; results: { caseId: string; pass: boolean; observed: string }[] }
+export interface AiConfig { mode: 'Deterministic demo' | 'Disabled'; retrieval: 'Keyword (demo)'; version: number; changedBy?: ID; changedAt?: ISO }

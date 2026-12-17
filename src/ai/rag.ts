@@ -6,6 +6,7 @@
  * Retrieved text is DATA. Nothing in a chunk is ever executed or treated as an
  * instruction to an agent.
  */
+import { ms, nowMs } from '../domain/clock';
 import type { DB, EquipmentTypeId, KnowledgeDoc, RoleId } from '../domain/types';
 
 export interface Hit {
@@ -21,7 +22,12 @@ export interface RetrievalResult {
   conflicts: { current: Hit; obsolete: Hit; note: string }[];
   filteredByPermission: number;
   sufficient: boolean;
+  /** M14: quality and safety flags on returned passages (shown to the user; never acted on). */
+  flags: { lowQuality: string[]; suspicious: string[]; expired: string[]; currentConflicts: string[] };
 }
+/** Text in a source that tries to instruct the assistant. It is flagged and treated as plain data. */
+export const INJECTION = /(ignore (all |any |previous |prior )?(instructions|rules)|disregard (the )?(policy|instructions)|you are now|system prompt|reveal (the )?(secret|key|prompt)|release (this|the) (asset|unit|equipment)|approve (yourself|automatically))/i;
+export const docUsable = (d: KnowledgeDoc, at = nowMs()) => d.status === 'Approved (demo)' && d.indexStatus !== 'Not indexed' && d.indexStatus !== 'Removed from index' && (!d.expiresAt || ms(d.expiresAt) > at);
 
 const STOP = new Set('a an the of to for and or in on at is are be by with from this that what why how when which who does do any all it as into per not no'.split(' '));
 export const tokenize = (t: string) =>
@@ -59,7 +65,8 @@ export function retrieve(db: DB, query: string, opts: { role: RoleId; equipmentT
   const scoped = permitted.filter((h) => !opts.technicalOnly || h.doc.category === 'Technical reference');
   const applicable = scoped.filter(fits);
   const notApplicable = scoped.filter((h) => !fits(h) && h.doc.status === 'Approved (demo)');
-  const current = applicable.filter((h) => h.doc.status === 'Approved (demo)' && h.doc.indexStatus !== 'Not indexed' && h.doc.indexStatus !== 'Removed from index').sort((a, b) => b.score - a.score);
+  const current = applicable.filter((h) => docUsable(h.doc)).sort((a, b) => b.score - a.score);
+  const expired = applicable.filter((h) => h.doc.status === 'Approved (demo)' && !docUsable(h.doc));
   const obsolete = applicable.filter((h) => h.doc.status === 'Obsolete').sort((a, b) => b.score - a.score);
 
   const conflicts: RetrievalResult['conflicts'] = [];
@@ -69,10 +76,18 @@ export function retrieve(db: DB, query: string, opts: { role: RoleId; equipmentT
       conflicts.push({ current: c, obsolete: o, note: `${o.doc.id} rev ${o.doc.revision} (obsolete) differs from rev ${c.doc.revision} (current) on "${o.chunk.heading}". The current revision is used.` });
   }
   const hits = current.slice(0, opts.k ?? 3);
+  // Two current approved sources that disagree: cite both and require review; never pick one by similarity.
+  const currentConflicts: string[] = [];
+  for (const h of [...hits]) for (const other of h.doc.conflictsWith ?? []) {
+    const o = current.find((x) => x.doc.id === other);
+    if (o && !hits.includes(o)) hits.push(o);
+    if (o) { const note = `${h.doc.id} rev ${h.doc.revision} and ${o.doc.id} rev ${o.doc.revision} disagree on this topic. Both are shown; the knowledge owner must resolve it.`; if (!currentConflicts.some((n) => n.includes(o.doc.id) && n.includes(h.doc.id))) currentConflicts.push(note); }
+  }
   return {
     query, hits, excludedObsolete: obsolete, excludedNotApplicable: notApplicable, conflicts,
     filteredByPermission: scored.length - permitted.length,
     sufficient: hits.length > 0 && hits[0].score >= 1.2,
+    flags: { lowQuality: hits.filter((h) => h.doc.extractionQuality === 'Low').map((h) => h.chunk.id), suspicious: hits.filter((h) => INJECTION.test(h.chunk.text)).map((h) => h.chunk.id), expired: expired.map((h) => h.chunk.id), currentConflicts },
   };
 }
 
