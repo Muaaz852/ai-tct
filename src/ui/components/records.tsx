@@ -30,7 +30,7 @@ export const KIND_LABEL: Record<RecordRef['kind'], string> = {
   pmPolicy: 'PM policy', pmEnrollment: 'PM enrollment', pmProposal: 'PM slot proposal', pmException: 'PM exception', pmRun: 'PM automation run', pmCompletion: 'PM completion',
   plan: 'Plan version', planSlot: 'Planned slot', rosterException: 'Roster exception', inspection: 'Inspection', hold: 'Equipment hold', release: 'Release record',
   part: 'Part', reservation: 'Reservation', invTransfer: 'Stock transfer', purchaseRequest: 'Internal purchase request', stockCount: 'Stock count', bucket: 'Stock bucket', movement: 'Stock movement',
-  site: 'Site', commitment: 'Service commitment', agreement: 'Agreement version', contact: 'Customer contact', commDraft: 'Customer update draft', publication: 'Customer report publication', caseMessage: 'Case message', rental: 'Rental', rentalDemand: 'Rental demand', reportRun: 'Report run', reportRevision: 'Report revision', reportSchedule: 'Report schedule', reportTemplate: 'Report template', conversation: 'Copilot conversation', feedback: 'Copilot feedback',
+  site: 'Site', commitment: 'Service commitment', agreement: 'Agreement version', contact: 'Customer contact', commDraft: 'Customer update draft', publication: 'Customer report publication', caseMessage: 'Case message', rental: 'Rental', rentalDemand: 'Rental demand', reportRun: 'Report run', reportRevision: 'Report revision', reportSchedule: 'Report schedule', reportTemplate: 'Report template', conversation: 'Copilot conversation', feedback: 'Copilot feedback', intelSignal: 'Intelligence signal', intelCase: 'Investigation case', intelRule: 'Intelligence rule',
 };
 
 export function recordTitle(db: DB, r: RecordRef): string {
@@ -65,6 +65,8 @@ function useGuard(r: RecordRef): string | null {
       case 'serviceRecord': return db.serviceRecords.find((p) => p.id === r.id)?.siteId;
       case 'commitment': return db.commitmentInstances.find((p) => p.id === r.id)?.siteId;
       case 'site': return r.id;
+      case 'intelSignal': return db.intelSignals.find((x) => x.id === r.id)?.siteId;
+      case 'intelCase': return db.intelCases.find((x) => x.id === r.id)?.siteId;
       default: return undefined;
     }
   };
@@ -98,6 +100,7 @@ export function RecordDetail({ r }: { r: RecordRef }) {
     case 'review': return <ReviewDetail id={r.id} />;
     case 'customer': return <CustomerDetail id={r.id} />;
     case 'knowledge': return <KnowledgeDetail id={r.id} />;
+    case 'intelSignal': case 'intelCase': { const sg = r.kind === 'intelSignal' ? db.intelSignals.find((x) => x.id === r.id) : db.intelSignals.find((x) => x.caseId === r.id); return sg ? <div className="stack"><p>{sg.summary}</p><a className="btn" href={`#intelligence/signal/${sg.id}`}>Open in Equipment Intelligence</a></div> : <Empty>{r.id} not found.</Empty>; }
     case 'serviceRecord': {
       const s = db.serviceRecords.find((x) => x.id === r.id);
       if (!s) return <Empty>Record not found.</Empty>;

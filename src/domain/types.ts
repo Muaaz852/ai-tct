@@ -269,6 +269,8 @@ export interface TelemetryEvent {
   occurredAt: ISO;
   receivedAt: ISO;
   synthetic: true;
+  // M15: optional measurement payload (raw; never written to accepted meter history by M15)
+  signal?: string; value?: number; unit?: string; sequence?: number;
 }
 
 // ---------- Faults, work orders, downtime ----------
@@ -1153,7 +1155,8 @@ export type ActionType = 'create_work_order_draft' | 'acknowledge_exception' | '
   // M12 rental and fleet availability
   | 'rnt_demand_submit' | 'rnt_demand_review' | 'rnt_reserve' | 'rnt_cancel' | 'rnt_handover' | 'rnt_return' | 'rnt_return_review' | 'rnt_extend' | 'rnt_replace'
   | 'rpt_template' | 'rpt_revision' | 'rpt_approve' | 'rpt_publish' | 'rpt_revoke' | 'rpt_schedule' | 'rpt_schedule_run'
-  | 'kb_revoke';
+  | 'kb_revoke'
+  | 'intel_review' | 'intel_case' | 'intel_outcome' | 'intel_rule';
 export interface ActionPreviewRecord {
   id: ID;
   actionType: ActionType;
@@ -1247,7 +1250,10 @@ export type RecordKind =
   | 'reportSchedule'
   | 'reportTemplate'
   | 'conversation'
-  | 'feedback';
+  | 'feedback'
+  | 'intelSignal'
+  | 'intelCase'
+  | 'intelRule';
 
 export type ModuleId =
   | 'M01' | 'M02' | 'M03' | 'M04' | 'M05' | 'M06' | 'M07' | 'M08' | 'M09'
@@ -1426,6 +1432,10 @@ export interface DB {
   indexJobs: IndexJob[];
   evalRuns: EvalRun[];
   aiConfig: AiConfig;
+  intelRules: IntelRule[];
+  intelSignals: IntelSignal[];
+  intelCases: InvestigationCase[];
+  modelVersions: ModelVersion[];
   counters: Record<string, number>;
   idempotency: Record<string, { at: ISO; resultRef: string }>;
 }
@@ -1553,3 +1563,58 @@ export interface AssistantFeedback {
 export interface IndexJob { id: ID; docKey: string; stage: 'Indexed' | 'Removed' | 'Failed'; mode: string; chunks: number; at: ISO; by: ID; note: string }
 export interface EvalRun { id: ID; at: ISO; by: ID; mode: string; results: { caseId: string; pass: boolean; observed: string }[] }
 export interface AiConfig { mode: 'Deterministic demo' | 'Disabled'; retrieval: 'Keyword (demo)'; version: number; changedBy?: ID; changedAt?: ISO }
+
+// ---------- M15 equipment intelligence ----------
+export type IntelRuleKind = 'repeat_fault' | 'meter_gap' | 'meter_plausibility' | 'downtime_change' | 'pm_risk' | 'repeat_corrective' | 'release_dependency';
+export interface IntelRule {
+  id: ID; // IR-REPEAT
+  version: number;
+  kind: IntelRuleKind;
+  name: string;
+  criterion: string; // plain-language criterion shown in explanations
+  appliesTo: EquipmentTypeId[] | 'ALL';
+  params: { lookbackDays: number; threshold: number };
+  minCoverage: string;
+  cooldownHours: number;
+  priority: 'High' | 'Medium' | 'Low' | 'Info';
+  owner: string;
+  state: 'Active' | 'Draft' | 'Disabled' | 'Revoked' | 'Superseded';
+  effectiveFrom?: ISO; approvedBy?: ID; draftedBy?: ID;
+  environment: 'Demo (not approved for production)';
+  history: { at: ISO; by: ID; note: string }[];
+}
+export interface IntelFactor { key: string; value: string | number | null; unit?: string }
+export interface IntelSignal {
+  id: ID; // SIG-001
+  dedupeKey: string; // asset | rule@version | window key
+  assetId: ID; siteId: ID; customerId?: ID;
+  ruleId: ID; ruleVersion: number; kind: IntelRuleKind;
+  priority: IntelRule['priority'];
+  summary: string;
+  factors: IntelFactor[];
+  evidence: RecordRef[];
+  unknowns: string[];
+  windowFrom: ISO; windowTo: ISO;
+  firstAt: ISO; lastEvaluatedAt: ISO; occurrences: number; lastNotifiedAt?: ISO;
+  status: 'Open' | 'Acknowledged' | 'Investigating' | 'Dismissed' | 'No longer matched' | 'Historical (rule revoked)';
+  ownerUserId?: ID;
+  disposition?: 'Real finding' | 'Data issue' | 'Duplicate' | 'False / irrelevant' | 'Uncertain';
+  caseId?: ID;
+  version: number;
+  history: { at: ISO; by: ID; action: string; note?: string }[];
+}
+export interface InvestigationCase {
+  id: ID; // IC-001
+  signalIds: ID[]; assetId: ID; siteId: ID;
+  ownerUserId: ID; openedBy: ID; openedAt: ISO;
+  notes: string; linkedJobIds: ID[];
+  status: 'Open' | 'Closed';
+  outcome?: 'Confirmed finding' | 'No fault found' | 'Data issue' | 'Unknown';
+  outcomeEvidence?: string; outcomeBy?: ID; outcomeAt?: ISO;
+  version: number;
+}
+export interface ModelVersion {
+  id: ID; name: string; version: number; mode: 'Shadow (sandbox)' | 'Advisory pilot' | 'Disabled';
+  target: string; horizonDays: number; features: string[]; labelDefinition: string; trainingCutoff: ISO; cohort: string;
+  approval: string; synthetic: true; notes: string;
+}
