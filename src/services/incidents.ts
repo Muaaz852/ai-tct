@@ -486,7 +486,11 @@ export function submitFaultReport(user: User, r: ReportInput, via: AuditEntry['v
     store.meta(user, via, (_d, audit) => audit({ action: 'Fault report rejected', entity: 'report', entityId: '—', detail: Object.values(pre.errors).join(' '), outcome: 'rejected' }));
     throw new ActionError(pre.errors.form ? 'unauthorized' : 'validation', Object.values(pre.errors).join(' '));
   }
-  return store.transact(user, via, (d, audit) => {
+  return store.transact(user, via, (d, audit) => writeReport(d, user, r, pre, audit));
+}
+
+/** Persist one intake report inside an existing transaction (shared by M03 intake and the M11 portal). */
+export function writeReport(d: DB, user: User, r: ReportInput, pre: ReturnType<typeof previewReportIntake>, audit: (a: Omit<AuditEntry, 'id' | 'at' | 'actorUserId' | 'actorRole' | 'via'>) => void) {
     const a = pre.asset;
     const rp: FaultReport = {
       id: nextId(d, 'RPT'), channel: r.channel, reporterUserId: user.id, reporterName: user.name, contactPreference: r.contactPreference, assetId: a?.id, assetText: r.assetText, siteId: a?.siteId,
@@ -521,7 +525,6 @@ export function submitFaultReport(user: User, r: ReportInput, via: AuditEntry['v
     d.automationRuns.push({ id: nextId(d, 'RUN'), ruleId: 'AR-16', at: nowISO(), idempotencyKey: key, outcome: 'Executed', detail: `${rp.id}: ${routing}` });
     audit({ action: 'Fault report received', entity: 'report', entityId: rp.id, detail: `${r.channel}; ${a?.id ?? 'unidentified'}; ${routing}`, outcome: 'success' });
     return { report: rp, replayed: false, incidentId, correlationId, routing: user.role === 'customer' ? `Thank you. Report ${rp.id} was received and routed to the maintenance team.` : routing };
-  });
 }
 
 /** Coordinator identifies the equipment for a report that was Awaiting Information. */

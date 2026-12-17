@@ -38,7 +38,7 @@ beforeEach(() => { store._replace(buildSeed(Date.now())); setClock(store.get().c
 
 describe('M10 baseline and engine', () => {
   it('seeds agreements, relationships and the expected commitment states', () => {
-    expect(db().schemaVersion).toBe(20);
+    expect(db().schemaVersion).toBeGreaterThanOrEqual(20);
     expect(st('Restoration', 'WO-021')).toBe('Overdue');
     expect(st('Restoration', 'WO-022')).toBe('At Risk');
     expect(st('Restoration', 'WO-026')).toBe('Met');

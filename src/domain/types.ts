@@ -342,6 +342,12 @@ export interface FaultReport {
   missing: string[];
   incidentId?: ID;
   idempotencyKey: string;
+  portal?: PortalRequestMeta; // M11 customer portal request details
+}
+export type PortalRequestType = 'Equipment issue' | 'Maintenance service' | 'Inspection request' | 'Information or support';
+export interface PortalRequestMeta {
+  requestType: PortalRequestType; siteId: ID; original?: string; aiDrafted?: boolean; aiEdited?: boolean; linkedWorkOrderIds?: ID[];
+  withdrawal?: { requestedAt: ISO; reason: string; status: 'Requested' | 'Approved' | 'Declined'; decidedBy?: ID; decidedAt?: ISO; note?: string };
 }
 
 export interface IncidentObservation {
@@ -971,6 +977,8 @@ export interface Notification {
   ruleId?: ID;
   read: boolean;
   dedupeKey: string;
+  toCustomerId?: ID; // M11: customer-visible in-app notification for this account
+  toUserId?: ID; // M11: restrict to one portal user
 }
 
 export interface AutomationRule {
@@ -1092,7 +1100,9 @@ export type ActionType = 'create_work_order_draft' | 'acknowledge_exception' | '
   | 'inv_transfer_receive' | 'inv_receipt' | 'inv_adjust' | 'inv_pr_submit' | 'inv_pr_decide'
   // M10 customer, site and service commitments
   | 'cm_customer_draft' | 'cm_customer_status' | 'cm_contact_status' | 'cm_asset_service' | 'cm_agreement_approve'
-  | 'cm_pause' | 'cm_milestone' | 'cm_followup' | 'cm_update_save' | 'cm_update_approve';
+  | 'cm_pause' | 'cm_milestone' | 'cm_followup' | 'cm_update_save' | 'cm_update_approve'
+  // M11 customer portal
+  | 'portal_request_submit' | 'portal_reply' | 'portal_feedback' | 'portal_clarify' | 'portal_publish' | 'portal_withdraw_decide';
 export interface ActionPreviewRecord {
   id: ID;
   actionType: ActionType;
@@ -1176,7 +1186,9 @@ export type RecordKind =
   | 'commitment'
   | 'agreement'
   | 'contact'
-  | 'commDraft';
+  | 'commDraft'
+  | 'publication'
+  | 'caseMessage';
 
 export type ModuleId =
   | 'M01' | 'M02' | 'M03' | 'M04' | 'M05' | 'M06' | 'M07' | 'M08' | 'M09'
@@ -1336,6 +1348,11 @@ export interface DB {
   clockPauses: ClockPause[];
   serviceEscalations: ServiceEscalation[];
   commDrafts: CommDraft[];
+  // M11
+  portalMemberships: PortalMembership[];
+  caseMessages: CaseMessage[];
+  publications: ReportPublication[];
+  feedback: CustomerFeedback[];
   counters: Record<string, number>;
   idempotency: Record<string, { at: ISO; resultRef: string }>;
 }
@@ -1399,6 +1416,26 @@ export interface ServiceEscalation { id: ID; instanceId: ID; level: 'At Risk' | 
 export interface CommDraft {
   id: ID; customerId: ID; workOrderId?: ID; audience: 'Customer' | 'Internal'; contactId?: ID; channel: CustomerContact['channels'][number]['channel'];
   text: string; facts: string[]; redactions: string[]; status: 'Draft' | 'Approved' | 'Blocked';
-  delivery: 'Not sent' | 'Pending: no external channel configured' | 'Blocked: recipient not valid';
+  delivery: 'Not sent' | 'Pending: no external channel configured' | 'Blocked: recipient not valid' | 'Delivered in-app (demo portal)';
   createdBy: ID; createdAt: ISO; approvedBy?: ID; approvedAt?: ISO; aiDrafted: boolean; version: number; revision: number;
 }
+
+// ---------- M11 customer self-service portal ----------
+/** Verified link between a portal user and a customer scope. Never inferred from email, domain or a typed account ID. */
+export interface PortalMembership {
+  id: ID; userId: ID; customerId: ID; role: 'Requester' | 'Account representative'; siteIds: ID[];
+  from: ISO; to?: ISO; status: 'Active' | 'Revoked' | 'Expired'; verifiedBy: ID; source: string; reason?: string;
+}
+/** Customer-visible case thread entry. Internal notes never live here. */
+export interface CaseMessage {
+  id: ID; reportId: ID; authorId: ID; side: 'Customer' | 'TCT';
+  kind: 'Clarification request' | 'Customer reply' | 'Status inquiry' | 'Withdrawal request' | 'Shared update';
+  text: string; at: ISO; readByCustomerAt?: ISO; readByTctAt?: ISO; idempotencyKey: string; attachments: FaultReport['attachments']; answered?: boolean;
+}
+/** A customer-facing report revision. Only Published revisions are ever visible to customers. */
+export interface ReportPublication {
+  id: ID; customerId: ID; siteId: ID; assetId: ID; workOrderId: ID; reportId?: ID; title: string; revision: number;
+  status: 'Draft' | 'Published' | 'Revoked'; summary: string; outcome: string; preparedBy: ID; preparedAt: ISO;
+  publishedBy?: ID; publishedAt?: ISO; revokedBy?: ID; revokedAt?: ISO; revokeReason?: string; version: number;
+}
+export interface CustomerFeedback { id: ID; reportId: ID; userId: ID; customerId: ID; rating: 1 | 2 | 3 | 4 | 5; reason: string; comment?: string; at: ISO }

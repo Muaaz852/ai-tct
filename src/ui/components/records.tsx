@@ -28,7 +28,7 @@ export const KIND_LABEL: Record<RecordRef['kind'], string> = {
   pmPolicy: 'PM policy', pmEnrollment: 'PM enrollment', pmProposal: 'PM slot proposal', pmException: 'PM exception', pmRun: 'PM automation run', pmCompletion: 'PM completion',
   plan: 'Plan version', planSlot: 'Planned slot', rosterException: 'Roster exception', inspection: 'Inspection', hold: 'Equipment hold', release: 'Release record',
   part: 'Part', reservation: 'Reservation', invTransfer: 'Stock transfer', purchaseRequest: 'Internal purchase request', stockCount: 'Stock count', bucket: 'Stock bucket', movement: 'Stock movement',
-  site: 'Site', commitment: 'Service commitment', agreement: 'Agreement version', contact: 'Customer contact', commDraft: 'Customer update draft',
+  site: 'Site', commitment: 'Service commitment', agreement: 'Agreement version', contact: 'Customer contact', commDraft: 'Customer update draft', publication: 'Customer report publication', caseMessage: 'Case message',
 };
 
 export function recordTitle(db: DB, r: RecordRef): string {

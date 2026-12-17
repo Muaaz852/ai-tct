@@ -5,6 +5,7 @@
  * (here: in the domain service) and shows a receipt or a structured error.
  */
 import { CustomerParams } from './CustomerParams';
+import { PortalParams } from './PortalParams';
 import { AlertTriangle, CheckCircle2, FlaskConical, ShieldCheck, X, XCircle } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { candidatesFor } from '../../domain/metrics';
@@ -255,6 +256,7 @@ function PreviewModal() {
             {/^(plan_|roster_|schedule_)/.test(input.actionType) && <PlanParams actionType={input.actionType} params={params} setParams={setParams} />}
             {input.actionType.startsWith('q_') && <QualityParams actionType={input.actionType} params={params} setParams={setParams} />}
             {input.actionType.startsWith('cm_') && <CustomerParams actionType={input.actionType} params={params} setParams={setParams} db={db} targetId={input.target.id} />}
+            {input.actionType.startsWith('portal_') && <PortalParams actionType={input.actionType} params={params} setParams={setParams} />}
             {input.actionType.startsWith('inv_') && <InventoryParams actionType={input.actionType} params={params} setParams={setParams} db={db} targetId={input.target.id} />}
             {input.actionType.startsWith('pm_') && <PmParams actionType={input.actionType} params={params} setParams={setParams} db={db} targetId={input.target.id} />}
             {input.actionType === 'record_incident_closure' && (
@@ -298,6 +300,7 @@ function PreviewModal() {
               {/^WO-/.test(result.r.resultRef) && <RefChip r={{ kind: 'workOrder', id: result.r.resultRef }} />}
               {input.actionType.startsWith('wo_') && /^WO-/.test(result.r.resultRef) && !location.hash.startsWith(`#work-orders/${result.r.resultRef}`) && <a className="btn sm" href={`#work-orders/${result.r.resultRef}`} onClick={() => close(false)}>Open job workspace</a>}
               {/^FU-/.test(result.r.resultRef) && <RefChip r={{ kind: 'followUp', id: result.r.resultRef }} />}
+              {input.actionType === 'portal_request_submit' && /^RPT-/.test(result.r.resultRef) && <a className="btn sm" href={`#customer-portal/request/${result.r.resultRef}`} onClick={() => close(false)}>Open request</a>}
               {/^AP-/.test(result.r.resultRef) && <RefChip r={{ kind: 'proposal', id: result.r.resultRef }} />}
               {pmLink(result.r.resultRef, input) && <a className="btn sm" href={pmLink(result.r.resultRef, input)!} onClick={() => close(false)}>Open in Preventive Maintenance</a>}
               {incLink(result.r.resultRef, input) && <a className="btn sm" href={incLink(result.r.resultRef, input)!} onClick={() => close(false)}>Open incident</a>}

@@ -174,7 +174,7 @@ export function MobCustomer({ view }: { view: '' | 'equipment' | 'updates' | 'ne
   };
   return (
     <MobileFrame title={view === 'equipment' ? 'My equipment' : view === 'updates' ? 'Updates' : view === 'new' ? 'Report a fault' : 'My requests'} section={view === 'new' ? '' : view}>
-      <div className="callout" style={{ fontSize: 12 }}>Limited customer view. The full customer portal (accounts, reports, agreed response times) arrives with M11.</div>
+      <div className="callout" style={{ fontSize: 12 }}>Quick mobile view. Request threads, approved reports and the portal assistant are in the <a href="#customer-portal">Customer Portal</a>.</div>
       {view === '' && <>
         <a className="btn primary" href={go('new')}>Report a fault or service need</a>
         {c.requests.map((r) => <div key={r.id} className="mob-card"><span className="t"><span className="mono">{r.id}</span><span className="badge">{r.status}</span></span><span>{r.summary}</span><span className="s">{r.assetId} · reported {fmtDateTime(r.reportedAt)}</span></div>)}
