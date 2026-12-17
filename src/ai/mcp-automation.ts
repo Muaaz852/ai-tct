@@ -27,6 +27,19 @@ export function draftRuleFromText(text: string): { ok: boolean; spec?: Partial<A
   return { ok: !errors.length, spec, errors };
 }
 
+const ENTITY_TABLE: Record<string, (db: DB) => { id: string; siteId?: string; assetId?: string; workOrderId?: string }[]> = {
+  fault: (db) => db.faults, pmInstance: (db) => db.pmInstances, intelSignal: (db) => db.intelSignals, partRequest: (db) => db.partRequests,
+  workOrder: (db) => db.workOrders, commitment: (db) => db.commitmentInstances as never, asset: (db) => db.assets,
+};
+/** Site of a sample record for dry runs; unknown kinds resolve to nothing (treated as out of scope). */
+function entitySite(db: DB, e: { kind: string; id: string }): string | undefined {
+  const rec = ENTITY_TABLE[e.kind]?.(db).find((x) => x.id === String(e.id).toUpperCase());
+  if (!rec) return undefined;
+  const wo = rec.workOrderId ? db.workOrders.find((w) => w.id === rec.workOrderId) : undefined;
+  const assetId = rec.assetId ?? wo?.assetId;
+  return rec.siteId ?? (assetId ? db.assets.find((a) => a.id === assetId)?.siteId : undefined);
+}
+
 export const AUTOMATION_TOOLS: ToolDef[] = [
   { name: 'list_automation_rules', mode: 'read', permission: 'auto.view', input: 'state?', output: 'Rule versions with trigger, tier, owner, state and last run', description: 'All versions; history stays bound to its version.',
     run: (db, _u, a: { state?: string }) => db.autoRules.filter((r) => !a.state || r.state === a.state).map((r) => ({ key: `${r.id}@${r.version}`, name: r.name, trigger: r.trigger, state: r.state, owner: r.owner, tiers: r.steps.map((s) => ACTION_CATALOG[s.type]?.tier ?? 'E'), lastRun: [...db.ruleRuns].reverse().find((x) => x.ruleId === r.id && x.ruleVersion === r.version)?.state ?? null })),
@@ -50,7 +63,7 @@ export const AUTOMATION_TOOLS: ToolDef[] = [
   { name: 'draft_automation_rule', mode: 'read', permission: 'auto.view', input: 'text', output: 'Typed draft spec and validation, or a refusal for prohibited actions', description: 'Not saved; saving is a governed draft action.',
     run: (_db, _u, a: { text: string }) => draftRuleFromText(String(a.text ?? '')), summarize: (r) => (r.refused ? 'refused' : r.ok ? 'valid draft' : `${r.errors.length} issue(s)`) },
   { name: 'preview_dry_run', mode: 'read', permission: 'auto.view', input: 'rule_key, entity {kind,id}', output: 'Condition results and intended effects; zero side effects', description: 'Evaluates on current records without writing.',
-    run: (db, user, a: { key: string; entity?: { kind: string; id: string } }) => { const [id, v] = String(a.key).split('@'); const r = db.autoRules.find((x) => x.id === id && x.version === Number(v)); if (!r) throw new ActionError('not_found', `Rule ${a.key} not found.`); void user; return dryRun(db, r, { entity: a.entity as never }); }, summarize: (r) => `${r.result}; ${r.wouldDo.length} effect(s), not executed` },
+    run: (db, user, a: { key: string; entity?: { kind: string; id: string } }) => { const [id, v] = String(a.key).split('@'); const r = db.autoRules.find((x) => x.id === id && x.version === Number(v)); if (!r) throw new ActionError('not_found', `Rule ${a.key} not found.`); if (a.entity) { const site = entitySite(db, a.entity); if (!site || !runVisible(db, user, site)) throw new ActionError('not_found', `${a.entity.kind} ${a.entity.id} not found in your scope.`); } return dryRun(db, r, { entity: a.entity as never }); }, summarize: (r) => `${r.result}; ${r.wouldDo.length} effect(s), not executed` },
   { name: 'draft_retry_review', mode: 'read', permission: 'auto.view', input: 'exception_id', output: 'Editable note for the owner explaining the failure and safe next step', description: 'Draft only.',
     run: (db, user, a: { id: string }) => { const x = db.autoExceptions.find((e) => e.id === String(a.id).toUpperCase()); if (!x || !runVisible(db, user, x.siteId)) throw new ActionError('not_found', `Exception ${a.id} not found in your scope.`); return { id: x.id, note: `${x.id} (${x.errorClass}) on run ${x.runId}: ${x.detail} Suggested: ${x.errorClass === 'unknown' ? 'reconcile with provider status before any resend' : x.errorClass === 'transient' ? 'retry once the service is available; the same key prevents duplicates' : 'correct the source or rule, then retry'}.` }; }, summarize: () => 'draft note' },
 ];

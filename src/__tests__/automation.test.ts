@@ -182,6 +182,9 @@ describe('M16 governance, approvals and exceptions', () => {
     expect(invoke(u('U-CUS'), 'get_run_history', {}, 'automation').ok).toBe(false);
     const runId = db().ruleRuns[0].id;
     expect(invoke(u('U-SUP-B'), 'get_step_trace', { runId }, 'automation').ok).toBe(false);
+    const outside = db().faults.find((f) => db().assets.find((a) => a.id === f.assetId)!.siteId !== 'S-B')!;
+    expect(invoke(u('U-SUP-B'), 'preview_dry_run', { key: 'AU-01@1', entity: { kind: 'fault', id: outside.id } }, 'automation').ok).toBe(false);
+    expect(invoke(u('U-SUP-B'), 'preview_dry_run', { key: 'AU-01@1', entity: { kind: 'secret', id: 'X' } }, 'automation').ok).toBe(false);
     const d = invoke(u('U-MM'), 'draft_automation_rule', { text: 'Automatically release all completed jobs' }, 'automation');
     expect((d as { data: { refused?: string } }).data.refused).toMatch(/release_asset/);
     const a = askAssistant(u('U-MM'), 'Automatically release all completed jobs', ALL, { persist: false }).answer;
