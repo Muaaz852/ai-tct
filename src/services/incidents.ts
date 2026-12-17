@@ -559,7 +559,11 @@ export function processFleetEvent(user: User, fixtureKey: string) {
   const db = store.get();
   const fx = eventFixtures(db).find((x) => x.key === fixtureKey);
   if (!fx) throw new ActionError('not_found', `Fixture ${fixtureKey} not found.`);
-  const p = fx.payload;
+  return processFleetPayload(user, fx.payload);
+}
+/** M03 intake of one fleet fault payload (also used by the M17 source pipeline after mapping and normalization). */
+export function processFleetPayload(user: User, p: ReturnType<typeof eventFixtures>[number]['payload']) {
+  const db = store.get();
   const key = `${p.source}:${p.externalId}`;
   const prior = db.fleetEvents.find((e) => e.source === p.source && e.externalId === p.externalId);
   if (prior) {

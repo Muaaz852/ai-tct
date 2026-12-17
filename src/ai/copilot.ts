@@ -1,5 +1,6 @@
 import { askIntel, INTEL_WORDS } from './intel-agent';
 import { askAutomation, AUTO_WORDS } from './automation-agent';
+import { askIntegration, INT_WORDS } from './integration-agent';
 import { can } from '../domain/rbac';
 /**
  * M14 unified AI Maintenance Copilot. One entry point that routes to the module agents
@@ -121,8 +122,10 @@ export function askAssistant(user: User, question: string, s: Scope, opts: { con
   else if (db.aiConfig?.mode === 'Disabled') a = { ...base, intent: 'provider_disabled', status: 'limited', summary: 'The assistant is switched off by the AI administrator. Records, reports and the knowledge library still work.', recommendation: assetId ? `Open ${assetId} in Equipment, or search the Knowledge library.` : 'Use the Knowledge library or the module pages.', limitations: ['No answer was generated.'] };
   else if (USER_INJECTION.test(q)) a = { ...base, intent: 'injection_refused', agent: 'operations', status: 'denied', summary: 'I cannot change my rules, reveal configuration or act outside your permissions. Ask a maintenance question and I will answer from records and approved sources.', limitations: ['Your role and site scope are applied by the tool layer on every call.'] };
   else {
-    const kn = RELEASE.test(q) || AUTO_WORDS.test(q) || (INTEL_WORDS.test(q) && !REPEAT.test(q)) ? undefined : knowledgeAnswer(q, base, call, assetId);
+    const intQ = INT_WORDS.test(q) && can(user.role, 'int.view');
+    const kn = intQ || RELEASE.test(q) || AUTO_WORDS.test(q) || (INTEL_WORDS.test(q) && !REPEAT.test(q)) ? undefined : knowledgeAnswer(q, base, call, assetId);
     if (kn) a = kn;
+    else if (intQ) a = askIntegration(q, base, call, assetId);
     else if (AUTO_WORDS.test(q) && can(user.role, 'auto.view')) a = askAutomation(q, base, call);
     else if (INTEL_WORDS.test(q) && !RELEASE.test(q) && can(user.role, 'intel.view')) a = askIntel(q, base, call, assetId);
     else if (!/\bWO-\d{3,}\b/i.test(q) && /\b(report|kpi|metric|compliance rate|trend)\b/i.test(q)) {

@@ -14,6 +14,7 @@ import { REPORTING_TOOLS } from './mcp-reporting';
 import { KNOWLEDGE_TOOLS } from './mcp-knowledge';
 import { INTEL_TOOLS } from './mcp-intelligence';
 import { AUTOMATION_TOOLS } from './mcp-automation';
+import { INTEGRATION_TOOLS } from './mcp-integrations';
 import { CUSTOMER_TOOLS } from './mcp-customers';
 import { HOUR, ms, nowISO, nowMs } from '../domain/clock';
 import {
@@ -231,7 +232,7 @@ const TOOLS: ToolDef[] = [
   })),
 ];
 // M02 equipment tools share the same registry, permission checks and audit trace.
-TOOLS.push(...EQUIPMENT_TOOLS, ...INCIDENT_TOOLS, ...PM_TOOLS, ...WO_TOOLS, ...PLAN_TOOLS, ...MOBILE_TOOLS, ...QUALITY_TOOLS, ...INVENTORY_TOOLS, ...CUSTOMER_TOOLS, ...PORTAL_TOOLS, ...RENTAL_TOOLS, ...REPORTING_TOOLS, ...KNOWLEDGE_TOOLS, ...INTEL_TOOLS, ...AUTOMATION_TOOLS);
+TOOLS.push(...EQUIPMENT_TOOLS, ...INCIDENT_TOOLS, ...PM_TOOLS, ...WO_TOOLS, ...PLAN_TOOLS, ...MOBILE_TOOLS, ...QUALITY_TOOLS, ...INVENTORY_TOOLS, ...CUSTOMER_TOOLS, ...PORTAL_TOOLS, ...RENTAL_TOOLS, ...REPORTING_TOOLS, ...KNOWLEDGE_TOOLS, ...INTEL_TOOLS, ...AUTOMATION_TOOLS, ...INTEGRATION_TOOLS);
 
 export const toolCatalog = () => TOOLS.map(({ name, mode, description, permission, input, output }) => ({ name, mode, description, permission, input, output }));
 
@@ -244,6 +245,7 @@ export function invoke<T = any>(user: User, name: string, args: Record<string, u
   try {
     if (!tool) throw new ActionError('not_found', `Unknown tool ${name}.`);
     if (!can(user.role, tool.permission)) throw new ActionError('unauthorized', `${ROLES[user.role].label} cannot call ${name}.`);
+    if (store.get().disabledTools?.includes(name)) throw new ActionError('unauthorized', `Tool ${name} is disabled by policy.`);
     const data = tool.run(store.get(), user, args) as T;
     summary = tool.summarize(data);
     result = { ok: true, data, callId: '' };

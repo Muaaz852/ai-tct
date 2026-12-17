@@ -17,7 +17,7 @@ const ALL_INTERNAL: ModuleId[] = ['M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M08
 export const MODULE_ACCESS: Record<RoleId, ModuleId[]> = {
   ops_manager: ALL_INTERNAL,
   maint_manager: [...ALL_INTERNAL, 'M07'],
-  supervisor: ['M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M07', 'M08', 'M09', 'M10', 'M11', 'M12', 'M13', 'M14', 'M15', 'M16'],
+  supervisor: ['M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M07', 'M08', 'M09', 'M10', 'M11', 'M12', 'M13', 'M14', 'M15', 'M16', 'M17'],
   planner: ['M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M07', 'M08', 'M09', 'M10', 'M12', 'M13', 'M14', 'M15', 'M16'],
   technician: ['M01', 'M05', 'M06', 'M07', 'M02', 'M03', 'M04', 'M12', 'M14', 'M15', 'M16'],
   storekeeper: ['M01', 'M02', 'M03', 'M04', 'M05', 'M07', 'M09', 'M13', 'M14', 'M16'],
@@ -112,6 +112,9 @@ export type Permission =
   | 'auto.view'
   | 'auto.admin'
   | 'auto.approve'
+  | 'int.view'
+  | 'int.admin'
+  | 'int.steward'
   | 'inv.view'
   | 'inv.stores'
   | 'inv.approve'
@@ -232,6 +235,10 @@ const PERMS: Record<Permission, RoleId[]> = {
   'auto.view': ['ops_manager', 'maint_manager', 'supervisor', 'planner', 'storekeeper', 'quality', 'admin'],
   'auto.admin': ['maint_manager', 'admin'],
   'auto.approve': ['ops_manager', 'maint_manager'],
+  // M17: integration admins configure and sync; source/domain owners (data stewards) map and reconcile; supervisors see scoped freshness.
+  'int.view': ['ops_manager', 'maint_manager', 'supervisor', 'admin'],
+  'int.admin': ['admin'],
+  'int.steward': ['maint_manager', 'admin'],
 };
 
 export function can(role: RoleId, perm: Permission): boolean {

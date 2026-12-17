@@ -1078,7 +1078,8 @@ export type AgentId =
   | 'reporting'
   | 'equipment_intel'
   | 'fleet'
-  | 'automation';
+  | 'automation'
+  | 'integration';
 
 export interface AuditEntry {
   id: ID;
@@ -1181,13 +1182,94 @@ export interface ActionPreviewRecord {
 export interface IntegrationConnection {
   id: ID;
   name: string;
-  kind: 'Fleet telemetry' | 'ERP' | 'Email/SMS';
+  kind: 'Fleet telemetry' | 'ERP' | 'Email/SMS' | 'CRM' | 'Documents' | 'Identity' | 'Reporting';
   mode: 'Simulated' | 'Not connected';
   health: 'Healthy' | 'Degraded' | 'Down' | 'n/a';
   staleThresholdHours?: number;
   lastSyncAt?: ISO;
   freshnessHours?: number;
   note: string;
+  // ---- M17 connection registry (mode 'Simulated' = Mock adapter; never 'Connected' without a verified live source) ----
+  state?: 'Draft' | 'Active' | 'Paused' | 'Revoked';
+  sourceId?: string; // source namespace, e.g. fleet-gateway-mock
+  ownerRole?: RoleId;
+  scope?: ID[] | 'ALL';
+  endpointRef?: string; // reference only, never a URL secret
+  credentialRef?: string; // secret-store reference only; the value is never stored here
+  schemaVersion?: string;
+  writeBack?: 'Disabled' | 'Approved';
+  capabilities?: { name: string; state: 'Verified (mock)' | 'Pending verification' | 'Unsupported' }[];
+  syncPolicy?: { cadenceMinutes: number; pageSize: number; maxRetries: number; maxPayloadBytes: number };
+  cursor?: number; // mock adapter page checkpoint
+  lastHeartbeatAt?: ISO;
+  lastReceivedAt?: ISO;
+  lastAcceptedAt?: ISO;
+  version?: number;
+}
+export type SourceStatus = 'Accepted' | 'Held for review' | 'Duplicate' | 'Unmapped' | 'Quarantined' | 'Rejected' | 'Failed' | 'Observation only' | 'Reprocessed';
+export interface SourceEvent {
+  id: ID; // SRC-...
+  connectionId: ID;
+  source: string;
+  externalId: string;
+  revision: number;
+  schema: string;
+  type: string; // meter | heartbeat | location | status | fault
+  hash: string;
+  rawRef: string; // protected raw reference (demo://...)
+  preview: Record<string, unknown>; // redacted payload preview
+  externalAssetRef?: string;
+  occurredAt?: ISO;
+  receivedAt: ISO;
+  sequence?: number;
+  siteId?: ID;
+  mappingVersion?: number;
+  status: SourceStatus;
+  reason: string;
+  normalized?: { assetId: ID; values: Record<string, string | number | null>; trace: string[] };
+  refs: RecordRef[];
+  correlationId: string;
+  syncRunId?: ID;
+  reprocessOf?: ID;
+}
+export interface SyncRun {
+  id: ID; // SYN-...
+  connectionId: ID;
+  startedAt: ISO;
+  finishedAt: ISO;
+  cursorFrom: number;
+  cursorTo: number;
+  pagesDone: number;
+  counts: Record<'received' | 'accepted' | 'duplicate' | 'rejected' | 'unmapped' | 'quarantined' | 'held' | 'observation' | 'failed', number>;
+  status: 'Succeeded' | 'Partial (checkpointed)' | 'Failed' | 'Nothing new';
+  attempts: number;
+  note: string;
+  actorUserId: ID;
+}
+export interface ReconCase {
+  id: ID; // RC-...
+  connectionId: ID;
+  sourceEventId: ID;
+  kind: 'Unmapped ID' | 'Ambiguous mapping' | 'Conflicting duplicate' | 'Invalid value' | 'Unknown schema' | 'Source mismatch';
+  evidence: string;
+  ownerRole: RoleId;
+  siteId?: ID;
+  status: 'Open' | 'Resolved' | 'Left as conflict';
+  decision?: string;
+  decidedBy?: ID;
+  decidedAt?: ISO;
+  createdAt: ISO;
+}
+export interface ConnectorCommand {
+  id: ID; // XCMD-...
+  connectionId: ID;
+  action: string;
+  target: string;
+  payload: Record<string, unknown>;
+  status: 'Blocked (write-back disabled)' | 'Refused (prohibited)' | 'Dry run (not sent)';
+  reason: string;
+  requestedBy: ID;
+  at: ISO;
 }
 
 export type RecordKind =
@@ -1260,7 +1342,10 @@ export type RecordKind =
   | 'autoRule'
   | 'autoRun'
   | 'autoApproval'
-  | 'autoException';
+  | 'autoException'
+  | 'sourceEvent'
+  | 'reconCase'
+  | 'integration';
 
 export type ModuleId =
   | 'M01' | 'M02' | 'M03' | 'M04' | 'M05' | 'M06' | 'M07' | 'M08' | 'M09'
@@ -1453,6 +1538,12 @@ export interface DB {
   channels: ChannelConfig[];
   notificationPrefs: { userId: ID; muted: ID[] }[];
   autoSeen: string[]; // derived domain-event keys already turned into events (outbox watermark)
+  // ---- M17 integrations ----
+  sourceEvents: SourceEvent[];
+  syncRuns: SyncRun[];
+  reconCases: ReconCase[];
+  connectorCommands: ConnectorCommand[];
+  disabledTools: string[];
   counters: Record<string, number>;
   idempotency: Record<string, { at: ISO; resultRef: string }>;
 }

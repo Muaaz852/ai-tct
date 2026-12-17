@@ -30,6 +30,7 @@ import { ReportsPage } from './ui/pages/reports';
 import { CopilotHome } from './ui/pages/copilot';
 import { IntelligencePage } from './ui/pages/intelligence';
 import { AutomationPage } from './ui/pages/automation';
+import { IntegrationsPage } from './ui/pages/integrations';
 import { installAutomation } from './services/automation';
 import { CustomersPage } from './ui/pages/customers';
 import { PlanAssistant, PlanCalendar, PlanConflicts, PlanDispatch, PlanHistory, PlanMyShift, PlanOverview, PlanResources, PlanRoster } from './ui/pages/planning';
@@ -150,6 +151,7 @@ function App() {
     if (current.id === 'M14') return <CopilotHome sub={sub} />;
     if (current.id === 'M15') return <IntelligencePage sub={sub} />;
     if (current.id === 'M16') return <AutomationPage sub={sub} />;
+    if (current.id === 'M17') return <IntegrationsPage sub={sub} />;
     if (current.id !== 'M01') return <PendingModule m={current} />;
     if (technician) return <TechnicianHome />;
     if (sub === 'operations-queue') return <QueuePage />;
