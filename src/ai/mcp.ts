@@ -8,6 +8,7 @@
  * contracts are intended for an MCP server in front of the application API
  * (never direct database access, raw SQL or provider secrets).
  */
+import { CUSTOMER_TOOLS } from './mcp-customers';
 import { HOUR, ms, nowISO, nowMs } from '../domain/clock';
 import {
   availabilityCounts, awaitingRelease, awaitingReview, candidatesFor, closedInPeriod, commitments, currentDowntime, downtime, fleetStatus, holdSince, openIncidents,
@@ -224,7 +225,7 @@ const TOOLS: ToolDef[] = [
   })),
 ];
 // M02 equipment tools share the same registry, permission checks and audit trace.
-TOOLS.push(...EQUIPMENT_TOOLS, ...INCIDENT_TOOLS, ...PM_TOOLS, ...WO_TOOLS, ...PLAN_TOOLS, ...MOBILE_TOOLS, ...QUALITY_TOOLS, ...INVENTORY_TOOLS);
+TOOLS.push(...EQUIPMENT_TOOLS, ...INCIDENT_TOOLS, ...PM_TOOLS, ...WO_TOOLS, ...PLAN_TOOLS, ...MOBILE_TOOLS, ...QUALITY_TOOLS, ...INVENTORY_TOOLS, ...CUSTOMER_TOOLS);
 
 export const toolCatalog = () => TOOLS.map(({ name, mode, description, permission, input, output }) => ({ name, mode, description, permission, input, output }));
 

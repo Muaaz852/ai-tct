@@ -13,6 +13,7 @@ import {
   pmCompliance, pmRows, repairTurnaround, scopedAssets, unassigned, workload, type Scope,
 } from '../../domain/metrics';
 import { inScope, ROLES } from '../../domain/rbac';
+import { customerSiteIds, statusOf } from '../../domain/customers';
 import type { Availability, DB, RecordRef, WorkOrder, WOStatus } from '../../domain/types';
 import { AVAILABILITY_ORDER } from '../../domain/workflow';
 import { useApp, useDb } from '../app-state';
@@ -27,6 +28,7 @@ export const KIND_LABEL: Record<RecordRef['kind'], string> = {
   pmPolicy: 'PM policy', pmEnrollment: 'PM enrollment', pmProposal: 'PM slot proposal', pmException: 'PM exception', pmRun: 'PM automation run', pmCompletion: 'PM completion',
   plan: 'Plan version', planSlot: 'Planned slot', rosterException: 'Roster exception', inspection: 'Inspection', hold: 'Equipment hold', release: 'Release record',
   part: 'Part', reservation: 'Reservation', invTransfer: 'Stock transfer', purchaseRequest: 'Internal purchase request', stockCount: 'Stock count', bucket: 'Stock bucket', movement: 'Stock movement',
+  site: 'Site', commitment: 'Service commitment', agreement: 'Agreement version', contact: 'Customer contact', commDraft: 'Customer update draft',
 };
 
 export function recordTitle(db: DB, r: RecordRef): string {
@@ -59,6 +61,8 @@ function useGuard(r: RecordRef): string | null {
       case 'technician': return db.technicians.find((t) => t.id === r.id)?.siteId;
       case 'partRequest': return db.partRequests.find((p) => p.id === r.id)?.siteId;
       case 'serviceRecord': return db.serviceRecords.find((p) => p.id === r.id)?.siteId;
+      case 'commitment': return db.commitmentInstances.find((p) => p.id === r.id)?.siteId;
+      case 'site': return r.id;
       default: return undefined;
     }
   };
@@ -67,6 +71,8 @@ function useGuard(r: RecordRef): string | null {
     const f = r.kind === 'fault' ? db.faults.find((x) => x.id === r.id) : undefined;
     if (!f || !incidentVisible(db, user, f)) return 'This record is not available to your account.';
   }
+  const cu = r.kind === 'customer' ? db.customers.find((c) => c.id === r.id) : undefined;
+  if (cu && user.role !== 'customer' && !customerSiteIds(db, cu).some((x) => inScope(user, db, x))) return 'This customer account is outside your authorized scope.';
   if (s && !inScope(user, db, s)) return `This record belongs to ${siteName(db, s)}, outside ${user.name}'s authorized scope.`;
   if (user.role === 'technician' && r.kind === 'workOrder') {
     const w = db.workOrders.find((x) => x.id === r.id);
@@ -100,6 +106,11 @@ export function RecordDetail({ r }: { r: RecordRef }) {
       return <div className="facts"><Fact l="Status">{f.status}</Fact><Fact l="Owner">{userName(db, f.ownerUserId)}</Fact><Fact l="Due">{fmtDateTime(f.dueAt)}</Fact><Fact l="Note">{f.note}</Fact><Fact l="Requested by">{userName(db, f.createdBy)} · {fmtDateTime(f.createdAt)}</Fact><Fact l="Target"><RefChip r={f.target} /></Fact></div>;
     }
     case 'proposal': return <ProposalDetail id={r.id} />;
+    case 'commitment': {
+      const i = db.commitmentInstances.find((x) => x.id === r.id);
+      if (!i) return <Empty>Commitment not found.</Empty>;
+      return <div className="facts"><Fact l="Kind">{i.kind}</Fact><Fact l="Status">{statusOf(db, i)}</Fact><Fact l="Job"><RefChip r={{ kind: 'workOrder', id: i.workOrderId }} /></Fact><Fact l="Original due">{fmtDateTime(i.originalDue)}</Fact><Fact l="Adjusted due">{fmtDateTime(i.adjustedDue)}</Fact><Fact l="Rule">{i.ruleId ?? '—'} · {i.versionId ?? '—'}</Fact><Fact l="Trace"><a href={`#customers/commitment?id=${i.id}`}>Open calculation trace in M10</a></Fact></div>;
+    }
     case 'telemetry': {
       const t = db.telemetry.find((x) => x.id === r.id);
       if (!t) return <Empty>Event not found.</Empty>;
@@ -312,9 +323,10 @@ function CustomerDetail({ id }: { id: string }) {
         <Fact l="Type">{c.type} (fictional)</Fact>
         <Fact l="Sites">{c.siteIds.map((x) => siteName(db, x)).join(', ')}</Fact>
         <Fact l="Readiness in your scope">{av.operational}/{av.total} ({fmtPct(av.pct, 1)})</Fact>
+        <Fact l="Status">{c.status ?? 'Active'}</Fact>
         <Fact l="Commitment policy">{sla.name}: restore P1 {sla.restoreHours.P1} h, P2 {sla.restoreHours.P2} h, P3 {sla.restoreHours.P3} h</Fact>
       </div>
-      <div className="callout">Example values for demonstration only; not actual TCT customer terms. No penalty calculation. <PendingTag module="M10" /></div>
+      <div className="callout">Fictional demo terms; not actual TCT customer terms. No penalty calculation. <a href={`#customers/customer?id=${c.id}`}>Open account in M10</a></div>
     </>
   );
 }

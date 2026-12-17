@@ -27,6 +27,13 @@ export interface Site {
   region: string;
   timezone: 'Asia/Riyadh';
   workshopName: string;
+  // M10 site master (optional so M01–M09 fixtures stay valid)
+  type?: 'Airport service location (fictional)' | 'Workshop' | 'Other';
+  status?: 'Draft' | 'Active' | 'Restricted' | 'Inactive';
+  accessStatus?: 'Verified for demo' | 'Unknown' | 'Restricted';
+  accessNote?: string;
+  calendarId?: ID;
+  supervisorId?: ID;
 }
 
 export interface Customer {
@@ -36,6 +43,12 @@ export interface Customer {
   siteIds: ID[];
   slaPolicyId: ID;
   contactRole: string;
+  // M10 account master
+  status?: 'Draft' | 'Active' | 'Suspended' | 'Inactive';
+  coordinatorId?: ID;
+  source?: string;
+  version?: number;
+  statusReason?: string;
 }
 
 export interface User {
@@ -940,6 +953,7 @@ export interface KnowledgeDoc {
   supersededBy?: ID; // doc key with revision e.g. KB-OPS-001@C
   appliesTo: (EquipmentTypeId | 'ALL')[];
   audience: RoleId[]; // permission filter for retrieval
+  customerIds?: ID[]; // M10: customer-restricted source (agreements); retrieved only inside that customer's scope
   source: string;
   synthetic: true;
   chunks: { id: ID; heading: string; text: string }[];
@@ -1075,7 +1089,10 @@ export type ActionType = 'create_work_order_draft' | 'acknowledge_exception' | '
   | 'plan_slot_change' | 'plan_propose' | 'plan_publish' | 'plan_reject' | 'roster_exception_request' | 'roster_exception_decide' | 'schedule_ack'
   | 'q_assign' | 'q_accept' | 'q_release' | 'q_hold_raise' | 'q_hold_clear'
   | 'inv_reserve' | 'inv_release' | 'inv_issue' | 'inv_return' | 'inv_disposition' | 'inv_transfer_request' | 'inv_transfer_approve' | 'inv_transfer_dispatch'
-  | 'inv_transfer_receive' | 'inv_receipt' | 'inv_adjust' | 'inv_pr_submit' | 'inv_pr_decide';
+  | 'inv_transfer_receive' | 'inv_receipt' | 'inv_adjust' | 'inv_pr_submit' | 'inv_pr_decide'
+  // M10 customer, site and service commitments
+  | 'cm_customer_draft' | 'cm_customer_status' | 'cm_contact_status' | 'cm_asset_service' | 'cm_agreement_approve'
+  | 'cm_pause' | 'cm_milestone' | 'cm_followup' | 'cm_update_save' | 'cm_update_approve';
 export interface ActionPreviewRecord {
   id: ID;
   actionType: ActionType;
@@ -1154,7 +1171,12 @@ export type RecordKind =
   | 'purchaseRequest'
   | 'stockCount'
   | 'bucket'
-  | 'movement';
+  | 'movement'
+  | 'site'
+  | 'commitment'
+  | 'agreement'
+  | 'contact'
+  | 'commDraft';
 
 export type ModuleId =
   | 'M01' | 'M02' | 'M03' | 'M04' | 'M05' | 'M06' | 'M07' | 'M08' | 'M09'
@@ -1302,6 +1324,18 @@ export interface DB {
   purchaseRequests: PurchaseRequest[];
   partCompat: PartCompatibility[];
   invAuthorities: InvAuthority[];
+  // M10
+  calendars: ServiceCalendar[];
+  agreements: AgreementVersion[];
+  agreementAuthorities: AgreementAuthority[];
+  customerSites: CustomerSiteRel[];
+  assetServices: AssetServiceRel[];
+  contacts: CustomerContact[];
+  commitmentInstances: CommitmentInstance[];
+  commitmentEvents: CommitmentEvent[];
+  clockPauses: ClockPause[];
+  serviceEscalations: ServiceEscalation[];
+  commDrafts: CommDraft[];
   counters: Record<string, number>;
   idempotency: Record<string, { at: ISO; resultRef: string }>;
 }
@@ -1324,3 +1358,47 @@ export interface PlanVersion {
 }
 export interface RosterException { id: ID; technicianId: ID; start: ISO; end: ISO; kind: 'Absence' | 'Leave' | 'Training' | 'Restricted access'; reason: string; status: 'Requested' | 'Approved' | 'Rejected'; requestedBy: ID; requestedAt: ISO; decidedBy?: ID; decidedAt?: ISO; decisionNote?: string }
 export interface ScheduleAck { id: ID; slotId: ID; workOrderId: ID; technicianId: ID; at: ISO; kind: 'Acknowledged' | 'Conflict reported'; note?: string }
+
+// ---------- M10 customer, site and service commitments ----------
+/** Fictional working calendar. Only a verified calendar can drive a business-time target. */
+export interface ServiceCalendar { id: ID; name: string; days: number[]; start: string; end: string; exceptions: string[]; verified: boolean; revision: number; source: string }
+export type CommitmentKind = 'Response' | 'Restoration' | 'Customer update';
+export interface ServiceRule {
+  id: ID; kind: CommitmentKind; trigger: 'Customer work order created'; completion: 'Qualified response recorded' | 'Authorized release (M08)' | 'Approved update delivered';
+  basis: 'Elapsed' | 'Business'; hours: Record<Priority, number>; calendarId?: ID; riskMinutes: number; pauseReasons: string[];
+  woTypes: WOType[]; sourceRef: string;
+}
+export interface AgreementVersion {
+  id: ID; agreementId: ID; revision: number; customerId: ID; title: string; siteIds: ID[] | 'all';
+  status: 'Draft' | 'In Review' | 'Effective' | 'Superseded' | 'Revoked';
+  effectiveFrom?: ISO; effectiveTo?: ISO; draftedBy: ID; draftedAt: ISO; approvedBy?: ID; approvedAt?: ISO; sourceDocId?: ID; rules: ServiceRule[]; version: number; aiDrafted?: boolean;
+}
+export interface AgreementAuthority { id: ID; userId: ID; customerIds: ID[] | 'all'; expiresAt: ISO; source: string }
+export interface CustomerSiteRel { id: ID; customerId: ID; siteId: ID; status: 'Active' | 'Unverified' | 'Ended'; from: ISO; to?: ISO; agreementId?: ID; ownerUserId: ID; service: string; source: string }
+export interface AssetServiceRel {
+  id: ID; assetId: ID; ownerOrg: string; ownerCustomerId?: ID; serviceCustomerId: ID; custodian: string; serviceSiteId: ID;
+  from: ISO; to?: ISO; status: 'Active' | 'Ended'; approvedBy: ID; reason: string; source: string;
+}
+export interface CustomerContact {
+  id: ID; customerId: ID; name: string; role: 'Service contact' | 'Operational coordinator' | 'Report recipient'; siteIds: ID[];
+  channels: { channel: 'In-app (demo)' | 'Email (not configured)'; optIn: boolean }[];
+  status: 'Unverified' | 'Verified' | 'Revoked'; verifiedBy?: ID; verifiedAt?: ISO; statusReason?: string; version: number;
+}
+export type CommitmentStatus = 'Not configured' | 'Review required' | 'On Track' | 'At Risk' | 'Overdue' | 'Met' | 'Missed' | 'Cancelled';
+export interface CommitmentInstance {
+  id: ID; key: string; kind: CommitmentKind; ruleId?: ID; versionId?: ID; customerId: ID; siteId: ID; assetId: ID; workOrderId: ID;
+  triggerAt: ISO; originalDue?: ISO; adjustedDue?: ISO; basis?: ServiceRule['basis']; calendarRevision?: number; riskMinutes?: number;
+  terminal?: 'Met' | 'Missed' | 'Cancelled' | 'Not configured' | 'Review required'; completedAt?: ISO; completionEventId?: ID; trace: string[];
+}
+export interface CommitmentEvent {
+  id: ID; instanceId: ID; type: 'Trigger' | 'Qualified response' | 'Authorized release' | 'Pause applied' | 'Correction';
+  occurredAt: ISO; recordedAt: ISO; by: ID; sourceRef: string; note?: string; supersedes?: ID; supersededBy?: ID; fixture?: boolean;
+}
+export interface ClockPause { id: ID; instanceId: ID; reason: string; start: ISO; end: ISO; approvedBy: ID; at: ISO; note: string }
+export interface ServiceEscalation { id: ID; instanceId: ID; level: 'At Risk' | 'Overdue'; ownerId: ID; at: ISO; status: 'Open' | 'Acknowledged'; key: string; ackBy?: ID; ackAt?: ISO }
+export interface CommDraft {
+  id: ID; customerId: ID; workOrderId?: ID; audience: 'Customer' | 'Internal'; contactId?: ID; channel: CustomerContact['channels'][number]['channel'];
+  text: string; facts: string[]; redactions: string[]; status: 'Draft' | 'Approved' | 'Blocked';
+  delivery: 'Not sent' | 'Pending: no external channel configured' | 'Blocked: recipient not valid';
+  createdBy: ID; createdAt: ISO; approvedBy?: ID; approvedAt?: ISO; aiDrafted: boolean; version: number; revision: number;
+}

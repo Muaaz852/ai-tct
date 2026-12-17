@@ -18,7 +18,7 @@ export const MODULE_ACCESS: Record<RoleId, ModuleId[]> = {
   ops_manager: ALL_INTERNAL,
   maint_manager: [...ALL_INTERNAL, 'M07'],
   supervisor: ['M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M07', 'M08', 'M09', 'M10', 'M12', 'M13', 'M14', 'M15', 'M16'],
-  planner: ['M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M07', 'M08', 'M09', 'M12', 'M13', 'M14'],
+  planner: ['M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M07', 'M08', 'M09', 'M10', 'M12', 'M13', 'M14'],
   technician: ['M01', 'M05', 'M06', 'M07', 'M02', 'M03', 'M04', 'M14'],
   storekeeper: ['M01', 'M02', 'M03', 'M04', 'M05', 'M07', 'M09', 'M13', 'M14'],
   quality: ['M01', 'M02', 'M03', 'M04', 'M05', 'M07', 'M08', 'M09', 'M13', 'M14'],
@@ -66,6 +66,7 @@ export type Permission =
   | 'schedule.ack'
   | 'mobile.use'
   | 'customer.portal'
+  | 'cust.view' | 'cust.manage' | 'cust.agreement' | 'cust.commit' | 'cust.comm'
   | 'observation.record'
   | 'asset.lookup'
   | 'incident.report'
@@ -191,6 +192,12 @@ const PERMS: Record<Permission, RoleId[]> = {
   'schedule.ack': ['technician'],
   'mobile.use': ['ops_manager', 'maint_manager', 'supervisor', 'planner', 'technician', 'storekeeper', 'quality', 'customer'],
   'customer.portal': ['customer'],
+  // M10: internal customer and service-commitment management (never customers or technicians)
+  'cust.view': ['ops_manager', 'maint_manager', 'supervisor', 'planner'],
+  'cust.manage': ['ops_manager', 'maint_manager', 'supervisor'],
+  'cust.agreement': ['ops_manager', 'maint_manager'],
+  'cust.commit': ['ops_manager', 'maint_manager', 'supervisor'],
+  'cust.comm': ['ops_manager', 'maint_manager', 'supervisor'],
 };
 
 export function can(role: RoleId, perm: Permission): boolean {

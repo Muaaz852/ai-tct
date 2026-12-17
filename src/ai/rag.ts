@@ -30,7 +30,7 @@ function stem(w: string) {
   return w.replace(/(ing|ed|es|s)$/, '') || w;
 }
 
-export function retrieve(db: DB, query: string, opts: { role: RoleId; equipmentType?: EquipmentTypeId; modelId?: string; assetId?: string; technicalOnly?: boolean; k?: number }): RetrievalResult {
+export function retrieve(db: DB, query: string, opts: { role: RoleId; equipmentType?: EquipmentTypeId; modelId?: string; assetId?: string; technicalOnly?: boolean; k?: number; customerIds?: string[] }): RetrievalResult {
   const q = tokenize(query);
   const all = db.knowledge.flatMap((doc) => doc.chunks.map((chunk) => ({ doc, chunk, toks: tokenize(`${doc.title} ${chunk.heading} ${chunk.text}`) })));
   const N = all.length;
@@ -48,7 +48,8 @@ export function retrieve(db: DB, query: string, opts: { role: RoleId; equipmentT
     return { doc: c.doc, chunk: c.chunk, score: s / Math.sqrt(c.toks.length / 20 + 1) };
   }).filter((h) => h.score > 0.4);
 
-  const permitted = scored.filter((h) => h.doc.audience.includes(opts.role));
+  // Customer-restricted sources (M10 agreements) are retrievable only inside that customer's authorized scope.
+  const permitted = scored.filter((h) => h.doc.audience.includes(opts.role) && (!h.doc.customerIds?.length || h.doc.customerIds.some((c) => opts.customerIds?.includes(c))));
   // Applicability: explicit asset list, then explicit model list, then category; never keyword match alone.
   const fits = (h: Hit) => {
     if (h.doc.assetIds?.length) return !!opts.assetId && h.doc.assetIds.includes(opts.assetId);

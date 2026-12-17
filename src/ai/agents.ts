@@ -10,6 +10,7 @@
 import { askMobile } from './mobile-copilot';
 import { askQuality } from './quality-copilot';
 import { askInventory } from './inventory-copilot';
+import { askCustomers } from './customer-copilot';
 import { fmtDateTime, fmtDuration, isoDay, nowISO, nowMs } from '../domain/clock';
 import { fmtPct, type Scope } from '../domain/metrics';
 import { ROLES } from '../domain/rbac';
@@ -34,7 +35,7 @@ export const AGENTS: Record<AgentId, { name: string; role: string }> = {
   reporting: { name: 'Reporting Agent', role: 'Operational summary from filtered data' },
   automation: { name: 'Automation Coordinator', role: 'Executes approved drafts, notifications and follow-ups and verifies results' },
   technician: { name: 'Technician Assistant', role: 'Planned for M07' },
-  customer: { name: 'Customer Service Agent', role: 'Planned for M11' },
+  customer: { name: 'Customer Service Agent', role: 'M10 accounts, service commitments and customer-update drafts (portal in M11)' },
   equipment_intel: { name: 'Equipment Intelligence Agent', role: 'Planned for M15' },
 };
 
@@ -238,6 +239,10 @@ export function askCopilot(user: User, question: string, s: Scope, ctx: { except
       summary: 'I cannot release equipment, and the Command Center has no release action. Release is a protected human decision: an authorized, independent release reviewer records it in the M08 release gate after every gate is satisfied. Ask "why is <asset> still unavailable" to see the blocking gates.',
       citations: kb.ok ? kb.data.hits.slice(0, 1).map((h: any) => h.chunk.id) : ['KB-QA-003@1#1'], limitations: ['Dashboard acknowledgement is not a release.'] };
   }
+
+  // M10 customer and service-commitment intents (internal users only)
+  const cm = askCustomers(user, q, { base, call, woId, denied });
+  if (cm) return cm;
 
   // M07 mobile intents (technician field work, customer request status)
   const mob = askMobile(user, q, { base, call, woId, denied });
