@@ -23,6 +23,7 @@ import { isReporterOnly } from './ui/pages/breakdowns/common';
 import { PmAutomation, PmCalendar, PmDueBoard, PmEnrollments, PmExceptions, PmHistory, PmOccurrence, PmOverview, PmPolicies } from './ui/pages/preventive';
 import { MobilePage } from './ui/pages/mobile';
 import { QualityPage } from './ui/pages/quality';
+import { InventoryPage } from './ui/pages/inventory';
 import { PlanAssistant, PlanCalendar, PlanConflicts, PlanDispatch, PlanHistory, PlanMyShift, PlanOverview, PlanResources, PlanRoster } from './ui/pages/planning';
 import { WoAssigned, WoBlockers, WoBoard, WoHistory, WoList, WoNewJob, WoOverview, WoReviews, WoTemplates, WoWorkspace } from './ui/pages/workorders';
 import { FilterBar, SearchPalette, Sidebar, Topbar } from './ui/shell/Shell';
@@ -133,6 +134,7 @@ function App() {
     if (current.id === 'M06') return planningPage(sub, user.role);
     if (current.id === 'M07') return <MobilePage sub={sub} />;
     if (current.id === 'M08') return <QualityPage sub={sub} />;
+    if (current.id === 'M09') return <InventoryPage sub={sub} />;
     if (current.id !== 'M01') return <PendingModule m={current} />;
     if (technician) return <TechnicianHome />;
     if (sub === 'operations-queue') return <QueuePage />;

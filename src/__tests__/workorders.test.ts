@@ -135,7 +135,12 @@ describe('execution, labor, parts and holds', () => {
   });
   it('parts hold: resume is blocked until stores reserves, then allowed', () => {
     expect(failed(pv('U-SUP-B', 'wo_resume', 'WO-021'))).toContain('Every required part is reserved or issued');
-    go('U-STK', 'wo_fulfil_part', 'PR-501', { mode: 'transfer', fromSiteId: 'S-C' }, 'partRequest');
+    const t = go('U-STK', 'inv_transfer_request', 'PR-501', { fromSiteId: 'S-C' }, 'partRequest').resultRef;
+    go('U-MM', 'inv_transfer_approve', t, {}, 'invTransfer');
+    go('U-STK', 'inv_transfer_dispatch', t, {}, 'invTransfer');
+    go('U-STK', 'inv_transfer_receive', t, { qty: 1, condition: 'Eligible' }, 'invTransfer');
+    expect(failed(pv('U-SUP-B', 'wo_resume', 'WO-021'))).toContain('Every required part is reserved or issued'); // receipt alone never clears the blocker
+    go('U-STK', 'inv_reserve', 'PR-501', {}, 'partRequest');
     expect(db().partRequests.find((p) => p.id === 'PR-501')!.status).toBe('Reserved');
     expect(db().stock.every((s) => s.onHand >= 0 && s.reserved <= s.onHand)).toBe(true);
     go('U-SUP-B', 'wo_resume', 'WO-021');
@@ -219,6 +224,6 @@ describe('MCP and Copilot', () => {
     expect(a.actions.some((x) => x.actionType === 'wo_create_draft')).toBe(true);
     expect(db().workOrders).toHaveLength(32); // suggestion only
     const b = askCopilot(u('U-STK'), 'What is blocking WO-021?', ALL);
-    expect(b.actions.some((x) => x.actionType === 'wo_fulfil_part')).toBe(true);
+    expect(b.actions.some((x) => x.actionType === 'inv_transfer_request')).toBe(true);
   });
 });

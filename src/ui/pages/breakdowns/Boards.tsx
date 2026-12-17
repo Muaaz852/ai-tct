@@ -151,7 +151,7 @@ export function RecoveryPage() {
                 {p.parts.length ? <ul className="blist">{p.parts.map((x) => <li key={x.req.id} style={{ fontSize: 13 }}>{x.part.name} ×{x.req.qty} · <b className={x.available < x.req.qty ? 'txt-bad' : ''}>{x.req.status}</b> · {x.available} free here{x.elsewhere.length ? `; free at ${x.elsewhere.map((e) => `${siteName(db, e.siteId)} (${e.free})`).join(', ')}` : '; none elsewhere'}
                   {can(user.role, 'followup.request') && x.req.status === 'Short' && <div><button className="btn sm" onClick={() => requestAction({ input: { actionType: 'draft_parts_inquiry', target: { kind: 'fault', id: f.id }, params: { partId: x.part.id, note: x.elsewhere.length ? `Can ${siteName(db, x.elsewhere[0].siteId)} transfer one?` : 'Expected availability?' } }, title: `${f.id} · ${x.part.name}` })}>Draft inquiry to stores</button></div>}</li>)}</ul>
                   : <div className="faint">No part requests on the linked job.</div>}
-                <div className="faint" style={{ fontSize: 11.5 }}>Stock is read-only here. Reservation, transfer and purchase belong to M09.</div>
+                <div className="faint" style={{ fontSize: 11.5 }}>Stock is read-only here. Reservation, transfer and purchase run in Parts & Inventory (M09).</div>
               </div>
               <div>
                 <div className="section-l">Alternative equipment</div>

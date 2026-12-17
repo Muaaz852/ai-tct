@@ -26,6 +26,7 @@ export const KIND_LABEL: Record<RecordRef['kind'], string> = {
   report: 'Fault report', fleetEvent: 'Fleet event', correlation: 'Correlation review', escalation: 'Escalation', customerUpdate: 'Customer update draft', partsInquiry: 'Parts inquiry',
   pmPolicy: 'PM policy', pmEnrollment: 'PM enrollment', pmProposal: 'PM slot proposal', pmException: 'PM exception', pmRun: 'PM automation run', pmCompletion: 'PM completion',
   plan: 'Plan version', planSlot: 'Planned slot', rosterException: 'Roster exception', inspection: 'Inspection', hold: 'Equipment hold', release: 'Release record',
+  part: 'Part', reservation: 'Reservation', invTransfer: 'Stock transfer', purchaseRequest: 'Internal purchase request', stockCount: 'Stock count', bucket: 'Stock bucket', movement: 'Stock movement',
 };
 
 export function recordTitle(db: DB, r: RecordRef): string {
@@ -251,10 +252,10 @@ function PartRequestDetail({ id }: { id: string }) {
         <Fact l="Requested">{p.qty} {part.unit} at {siteName(db, p.siteId)} · {fmtDateTime(p.requestedAt)}</Fact>
         <Fact l="Status">{p.status}{p.expectedAt ? ` · expected ${fmtDateTime(p.expectedAt)}` : ''}</Fact>
       </div>
-      <div className="section-l">Stock by site (on hand / reserved / free)</div>
-      <table className="tbl"><thead><tr><th>Site</th><th className="num">On hand</th><th className="num">Reserved</th><th className="num">Free</th></tr></thead>
+      <div className="section-l">Stock by site (eligible / reserved / available)</div>
+      <table className="tbl"><thead><tr><th>Site</th><th className="num">Eligible</th><th className="num">Reserved</th><th className="num">Available</th></tr></thead>
         <tbody>{db.stock.filter((s) => s.partId === p.partId).map((s) => <tr key={s.siteId}><td>{siteName(db, s.siteId)}</td><td className="num">{s.onHand}</td><td className="num">{s.reserved}</td><td className="num">{s.onHand - s.reserved}</td></tr>)}</tbody></table>
-      <div className="callout"><span>Reservations, transfers and purchase requests need authorization in </span><PendingTag module="M09" /></div>
+      <div className="callout"><span>Reserve, transfer, issue and purchase requests run in </span><a href={`#inventory/requests?job=${p.workOrderId}`}>Parts & Inventory (M09)</a></div>
     </>
   );
 }

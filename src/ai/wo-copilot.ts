@@ -63,10 +63,10 @@ export function askWorkOrders(user: User, q: string, c: Ctx): CopilotAnswer | nu
       if (parts.data.hold) facts.push({ text: `Hold ${parts.data.hold.id} opened ${parts.data.hold.openedAt.slice(0, 16).replace('T', ' ')} UTC, owner ${db.users.find((u) => u.id === parts.data.hold.owner)?.name ?? parts.data.hold.owner}: ${parts.data.hold.note}`, refs: [wo(woId)] });
       for (const r of parts.data.requests as any[]) {
         facts.push({ text: `${r.id}: ${r.name} × ${r.qty} is ${r.status}. Available at job site: ${r.siteAvailable}.${r.otherSites.length ? ` Other sites: ${r.otherSites.join(', ')}.` : ' No other site has stock.'}`, refs: [{ kind: 'partRequest', id: r.id }] });
-        if (['Requested', 'Short'].includes(r.status) && can(user.role, 'wo.parts.fulfil')) {
+        if (['Requested', 'Short'].includes(r.status) && can(user.role, 'inv.stores')) {
           const from = (r.otherSites as string[])[0]?.split(':')[0];
-          if (r.siteAvailable >= r.qty) actions.push({ actionType: 'wo_fulfil_part', target: { kind: 'partRequest', id: r.id }, params: { mode: 'reserve' }, label: `Preview reservation for ${r.id}` });
-          else if (from) actions.push({ actionType: 'wo_fulfil_part', target: { kind: 'partRequest', id: r.id }, params: { mode: 'transfer', fromSiteId: from }, label: `Preview transfer for ${r.id} from ${from}` });
+          if (r.siteAvailable >= r.qty) actions.push({ actionType: 'inv_reserve', target: { kind: 'partRequest', id: r.id }, params: {}, label: `Preview reservation for ${r.id}` });
+          else if (from) actions.push({ actionType: 'inv_transfer_request', target: { kind: 'partRequest', id: r.id }, params: { fromSiteId: from }, label: `Preview transfer request for ${r.id} from ${from}` });
         }
       }
     }
@@ -74,8 +74,8 @@ export function askWorkOrders(user: User, q: string, c: Ctx): CopilotAnswer | nu
     if (!blocked && j.data.status === 'On Hold' && can(user.role, 'wo.execute')) actions.push({ actionType: 'wo_resume', target: wo(woId), params: { resolution: '' }, label: `Preview resume of ${woId}` });
     return { ...base, intent: 'wo_blocker', agent: 'inventory', status: 'answered', facts, citations: kb.ok ? (kb.data.hits as any[]).map((h) => h.id).slice(0, 2) : [], actions,
       summary: j.data.status === 'On Hold' ? `${woId} is blocked by ${j.data.holdReason ?? 'a hold'}${blocked ? '; at least one part is still short' : '; the recorded part condition is resolved'}.` : `${woId} is not on hold.`,
-      recommendation: blocked ? 'Stores can reserve at site or record an approved inter-site transfer (preferred over purchase by KB-ESC-002). Resume only after stores confirms.' : 'Resume through the validated action when the blocker is resolved.',
-      limitations: ['I cannot reserve, transfer or purchase stock myself, or resume a job on an unverified statement.', 'Stock figures are synthetic M09 fixtures.'] };
+      recommendation: blocked ? 'Stores can reserve at site or request an inter-site transfer (preferred over purchase by KB-ESC-002); transfers need approval, dispatch and receipt. Resume only after every part is reserved or issued.' : 'Resume through the validated action when the blocker is resolved.',
+      limitations: ['I cannot reserve, transfer or purchase stock myself, or resume a job on an unverified statement.', 'Stock figures come from the synthetic M09 demo ledger.'] };
   }
 
   // Quality Evidence Agent

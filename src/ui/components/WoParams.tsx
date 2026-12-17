@@ -61,16 +61,6 @@ export function WoParams({ actionType, params, setParams, db, targetId }: { acti
         <label>Quantity<input className="input" type="number" min={1} max={10} value={txt(params, 'qty') || '1'} onChange={(e) => set('qty', Number(e.target.value))} /></label>
         {text('reason', 'Why it is needed')}
       </div>;
-    case 'wo_fulfil_part': {
-      const pr = db.partRequests.find((x) => x.id === targetId);
-      return <div className="form-grid">
-        <label>Stores decision<select className="select" value={txt(params, 'mode') || 'reserve'} onChange={(e) => set('mode', e.target.value)}>
-          <option value="reserve">Reserve at job site</option><option value="transfer">Inter-site transfer, then reserve</option><option value="short">Confirm short</option></select></label>
-        {params.mode === 'transfer' && <label>From site<select className="select" value={txt(params, 'fromSiteId')} onChange={(e) => set('fromSiteId', e.target.value)}>
-          <option value="">Choose…</option>
-          {db.sites.filter((s) => s.id !== pr?.siteId).map((s) => { const st = db.stock.find((x) => x.siteId === s.id && x.partId === pr?.partId); return <option key={s.id} value={s.id}>{s.name} · {st ? st.onHand - st.reserved : 0} available</option>; })}</select></label>}
-      </div>;
-    }
     case 'wo_request_correction': {
       const ids = Array.isArray(params.taskIds) ? params.taskIds.map(String) : [];
       return <div className="form-grid">

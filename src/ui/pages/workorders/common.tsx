@@ -25,7 +25,7 @@ export function WoTabs({ current, counts }: { current: string; counts?: Partial<
   const { user } = useApp();
   return <TabsNav label="Work order sections" current={current} items={woTabsFor(user.role).map((t) => ({ ...t, count: counts?.[t.route] }))} primary={5} />;
 }
-export function WoStrip() { return <DemoBadge note="Jobs, templates, labor and evidence are synthetic demo fixtures. Review acceptance and release happen in M08; stores actions are M09 fixtures. AI, RAG and MCP are simulated." />; }
+export function WoStrip() { return <DemoBadge note="Jobs, templates, labor and evidence are synthetic demo fixtures. Review acceptance and release happen in M08; stores actions run in M09. AI, RAG and MCP are simulated." />; }
 
 export const WoLink = ({ id }: { id: string }) => <a className="chip ref" href={`#work-orders/${id}`}>{id}</a>;
 export const PriBadge = ({ p }: { p: Priority }) => <span className={`badge ${p === 'P1' ? 'sev-Critical' : p === 'P2' ? 'sev-High' : p === 'P3' ? 'sev-Medium' : 'sev-Low'}`} title={PRIORITY_LABEL[p]}>{p}</span>;

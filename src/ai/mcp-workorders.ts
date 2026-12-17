@@ -42,7 +42,7 @@ const commitTool = (name: string, actions: ActionType[], description: string): T
     if (!actions.includes(pv.actionType)) throw new ActionError('validation', `${name} cannot execute a ${pv.actionType} preview.`);
     return commitPreview(user, a.previewId, 'MCP');
   }, summarize: (r) => `${r.resultRef}${r.replayed ? ' (replayed, no duplicate)' : ''}` });
-const TRANSITIONS: ActionType[] = ['wo_triage', 'wo_start', 'wo_hold', 'wo_resume', 'wo_request_correction', 'wo_cancel', 'wo_part_request', 'wo_fulfil_part'];
+const TRANSITIONS: ActionType[] = ['wo_triage', 'wo_start', 'wo_hold', 'wo_resume', 'wo_request_correction', 'wo_cancel', 'wo_part_request'];
 
 export const WO_TOOLS: ToolDef[] = [
   { name: 'list_work_orders', mode: 'read', permission: 'wo.read', input: 'scope, filters, page/sort', output: 'Authorized rows, totals, snapshot time', description: 'Work orders within your scope (technicians: own jobs only).',

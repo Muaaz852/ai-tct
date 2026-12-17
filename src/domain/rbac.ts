@@ -21,7 +21,7 @@ export const MODULE_ACCESS: Record<RoleId, ModuleId[]> = {
   planner: ['M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M07', 'M08', 'M09', 'M12', 'M13', 'M14'],
   technician: ['M01', 'M05', 'M06', 'M07', 'M02', 'M03', 'M04', 'M14'],
   storekeeper: ['M01', 'M02', 'M03', 'M04', 'M05', 'M07', 'M09', 'M13', 'M14'],
-  quality: ['M01', 'M02', 'M03', 'M04', 'M05', 'M07', 'M08', 'M13', 'M14'],
+  quality: ['M01', 'M02', 'M03', 'M04', 'M05', 'M07', 'M08', 'M09', 'M13', 'M14'],
   customer: ['M11', 'M03', 'M07'],
   admin: ['M01', 'M13', 'M14', 'M16', 'M17', 'M18'],
 };
@@ -90,7 +90,6 @@ export type Permission =
   | 'wo.execute'
   | 'wo.hold'
   | 'wo.parts.request'
-  | 'wo.parts.fulfil'
   | 'wo.review.correct'
   | 'quality.view'
   | 'quality.inspect'
@@ -99,6 +98,11 @@ export type Permission =
   | 'quality.release'
   | 'quality.hold'
   | 'quality.admin'
+  | 'inv.view'
+  | 'inv.stores'
+  | 'inv.approve'
+  | 'inv.disposition'
+  | 'inv.procure.decide'
   | 'wo.close'
   | 'wo.cancel';
 
@@ -161,7 +165,6 @@ const PERMS: Record<Permission, RoleId[]> = {
   'wo.execute': ['technician', 'supervisor'],
   'wo.hold': ['technician', 'supervisor', 'maint_manager'],
   'wo.parts.request': ['technician', 'supervisor', 'planner', 'maint_manager'],
-  'wo.parts.fulfil': ['storekeeper'],
   'wo.review.correct': ['quality', 'supervisor', 'maint_manager'],
   // M08: role permission is necessary but never sufficient; accept/release also need a valid scoped authority record.
   'quality.view': ['ops_manager', 'maint_manager', 'supervisor', 'planner', 'quality', 'admin'],
@@ -171,6 +174,12 @@ const PERMS: Record<Permission, RoleId[]> = {
   'quality.release': ['quality', 'supervisor', 'maint_manager'],
   'quality.hold': ['ops_manager', 'maint_manager', 'supervisor', 'quality'],
   'quality.admin': ['admin', 'maint_manager', 'quality'],
+  // M09: stores post movements; approvals additionally need a delegated InvAuthority record (segregation of duties).
+  'inv.view': ['ops_manager', 'maint_manager', 'supervisor', 'planner', 'storekeeper', 'quality'],
+  'inv.stores': ['storekeeper'],
+  'inv.approve': ['maint_manager', 'supervisor'],
+  'inv.disposition': ['quality', 'maint_manager'],
+  'inv.procure.decide': ['maint_manager', 'supervisor'],
   'wo.close': ['supervisor', 'maint_manager'],
   'wo.cancel': ['supervisor', 'maint_manager'],
   // M06 planning and scheduling (technicians see and acknowledge only their own slots)

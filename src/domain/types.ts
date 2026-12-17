@@ -806,16 +806,29 @@ export interface Part {
   id: ID;
   partNumber: string;
   name: string;
+  /** Catalog listing only (where stores stocks it). Approved applicability lives in PartCompatibility (M09). */
   compatibleTypes: EquipmentTypeId[];
   unit: 'ea' | 'set' | 'L';
-  reorderPoint: number;
+  /** Example demo reorder point; undefined = no approved policy (M09 shows a configuration gap). */
+  reorderPoint?: number;
+  // M09 catalog fields (optional so earlier fixtures stay valid)
+  category?: string;
+  tracking?: 'Bulk' | 'Lot' | 'Serial';
+  lifecycle?: 'Active' | 'Draft (unverified)' | 'Inactive';
+  revision?: number;
+  docRef?: string;
+  barcode?: string;
+  synonyms?: string[];
 }
 
+/** Per-site projection rebuilt from M09 buckets and reservations (syncInventory). onHand = eligible on-hand; never edit directly. */
 export interface StockLevel {
   partId: ID;
   siteId: ID;
   onHand: number;
   reserved: number;
+  physical?: number;
+  restricted?: number;
 }
 
 export interface PartRequest {
@@ -830,7 +843,50 @@ export interface PartRequest {
   reason?: string;
   fixtureNote?: string; // synthetic M09 receipt
   expectedAt?: ISO;
+  // M09 quantities, derived from reservations and movements by syncInventory (status vocabulary kept for M01–M08)
+  reservedQty?: number;
+  issuedQty?: number;
+  returnedQty?: number;
+  cancelReason?: string;
 }
+
+// ---------- M09 inventory ledger ----------
+export type StockCondition = 'Eligible' | 'Quarantine' | 'Inspection pending' | 'Damaged';
+export interface StoreLocation { id: ID; siteId: ID; name: string; bins: string[]; active: boolean }
+/** One balance bucket. Quantities change only through StockMovement posted by services/inventory.ts. */
+export interface StockBucket { id: ID; partId: ID; storeId: ID; siteId: ID; bin: string; condition: StockCondition; ownership: 'TCT internal' | ID; lot?: string; serial?: string; qty: number; reason?: string; version: number }
+export type MovementType = 'Opening balance' | 'Issue' | 'Return' | 'Condition change' | 'Transfer dispatch' | 'Transfer receipt' | 'Receipt' | 'Adjustment';
+export interface StockMovement {
+  id: ID; type: MovementType; partId: ID; qty: number; unit: Part['unit'];
+  fromBucketId?: ID; toBucketId?: ID; siteId: ID;
+  workOrderId?: ID; requestId?: ID; reservationId?: ID; transferId?: ID; receiptId?: ID; countId?: ID; sourceIssueId?: ID;
+  reason: string; actor: ID; at: ISO; idempotencyKey: string; synthetic?: boolean;
+  receivedBy?: ID; // collection acknowledgement (separate from posting)
+}
+export interface Reservation {
+  id: ID; partId: ID; bucketId: ID; siteId: ID; requestId?: ID; workOrderId?: ID; transferId?: ID;
+  qty: number; remaining: number; status: 'Active' | 'Partially Consumed' | 'Consumed' | 'Released' | 'Invalidated';
+  createdBy: ID; createdAt: ISO; closedAt?: ISO; reason?: string;
+}
+export interface InvTransfer {
+  id: ID; partId: ID; fromStoreId: ID; toStoreId: ID; qty: number; receivedQty: number; requestId?: ID;
+  status: 'Requested' | 'Approved' | 'In Transit' | 'Partially Received' | 'Received' | 'Cancelled';
+  reservationId?: ID; requestedBy: ID; requestedAt: ISO; approvedBy?: ID; dispatchedBy?: ID; dispatchedAt?: ISO; receivedBy?: ID; receivedAt?: ISO;
+  discrepancy?: string; transitEstimate: string; reason: string; version: number;
+}
+export interface InvReceipt { id: ID; partId: ID; storeId: ID; source: string; expectedQty: number; receivedQty: number; condition: StockCondition; lot?: string; serial?: string; discrepancy?: string; by: ID; at: ISO; synthetic: true }
+export interface StockCount {
+  id: ID; storeId: ID; siteId: ID; partId: ID; bin: string; snapshotAt: ISO; expected: number; counted?: number; countedBy?: ID; countedAt?: ISO;
+  status: 'Open' | 'Counted' | 'Adjusted' | 'Rejected' | 'Matched'; reason?: string; decidedBy?: ID; decidedAt?: ISO; movementId?: ID;
+}
+export interface PurchaseRequest {
+  id: ID; partId: ID; siteId: ID; qty: number; sourceRequestIds: ID[]; justification: string;
+  status: 'Draft' | 'Pending Approval' | 'Approved Internal Request' | 'Rejected' | 'Cancelled';
+  cost: 'Unknown'; leadTime: 'Unknown'; supplierRef?: string; createdBy: ID; createdAt: ISO; submittedBy?: ID; submittedAt?: ISO;
+  decidedBy?: ID; decidedAt?: ISO; decisionNote?: string; revision: number; aiDrafted: boolean; inputsSnapshot: string; version: number;
+}
+export interface PartCompatibility { id: ID; partId: ID; typeId: EquipmentTypeId; model?: string; status: 'Approved for demo' | 'Proposed' | 'Revoked'; docRef: string; authority: string; restrictions?: string; effectiveFrom: ISO }
+export interface InvAuthority { id: ID; userId: ID; kind: 'Stores approval' | 'Procurement approval' | 'Condition disposition'; siteIds: ID[]; validFrom: ISO; expiresAt: ISO; revokedAt?: ISO; synthetic: true }
 
 // ---------- Commercial ----------
 export interface SLAPolicy {
@@ -1014,10 +1070,12 @@ export type ActionType = 'create_work_order_draft' | 'acknowledge_exception' | '
   | 'confirm_correlation' | 'dispose_incident' | 'record_incident_closure' | 'acknowledge_escalation' | 'approve_customer_update' | 'draft_parts_inquiry'
   | 'pm_create_policy_draft' | 'pm_submit_policy' | 'pm_review_policy' | 'pm_confirm_enrollment' | 'pm_approve_enrollment' | 'pm_transition_enrollment' | 'pm_create_job_draft'
   | 'pm_plan_slot' | 'pm_decide_slot' | 'pm_acknowledge' | 'pm_request_followup' | 'pm_request_deferral' | 'pm_decide_deferral' | 'pm_ack_exception' | 'pm_parts_inquiry'
-  | 'wo_create_draft' | 'wo_triage' | 'wo_assign' | 'wo_start' | 'wo_hold' | 'wo_resume' | 'wo_part_request' | 'wo_fulfil_part' | 'wo_submit'
+  | 'wo_create_draft' | 'wo_triage' | 'wo_assign' | 'wo_start' | 'wo_hold' | 'wo_resume' | 'wo_part_request' | 'wo_submit'
   | 'wo_request_correction' | 'wo_close' | 'wo_cancel'
   | 'plan_slot_change' | 'plan_propose' | 'plan_publish' | 'plan_reject' | 'roster_exception_request' | 'roster_exception_decide' | 'schedule_ack'
-  | 'q_assign' | 'q_accept' | 'q_release' | 'q_hold_raise' | 'q_hold_clear';
+  | 'q_assign' | 'q_accept' | 'q_release' | 'q_hold_raise' | 'q_hold_clear'
+  | 'inv_reserve' | 'inv_release' | 'inv_issue' | 'inv_return' | 'inv_disposition' | 'inv_transfer_request' | 'inv_transfer_approve' | 'inv_transfer_dispatch'
+  | 'inv_transfer_receive' | 'inv_receipt' | 'inv_adjust' | 'inv_pr_submit' | 'inv_pr_decide';
 export interface ActionPreviewRecord {
   id: ID;
   actionType: ActionType;
@@ -1089,7 +1147,14 @@ export type RecordKind =
   | 'rosterException'
   | 'inspection'
   | 'hold'
-  | 'release';
+  | 'release'
+  | 'part'
+  | 'reservation'
+  | 'invTransfer'
+  | 'purchaseRequest'
+  | 'stockCount'
+  | 'bucket'
+  | 'movement';
 
 export type ModuleId =
   | 'M01' | 'M02' | 'M03' | 'M04' | 'M05' | 'M06' | 'M07' | 'M08' | 'M09'
@@ -1226,6 +1291,17 @@ export interface DB {
   holds: EquipmentHold[];
   authorities: ReviewAuthority[];
   releases: ReleaseRecord[];
+  // M09 inventory
+  stores: StoreLocation[];
+  buckets: StockBucket[];
+  movements: StockMovement[];
+  reservations: Reservation[];
+  invTransfers: InvTransfer[];
+  invReceipts: InvReceipt[];
+  counts: StockCount[];
+  purchaseRequests: PurchaseRequest[];
+  partCompat: PartCompatibility[];
+  invAuthorities: InvAuthority[];
   counters: Record<string, number>;
   idempotency: Record<string, { at: ISO; resultRef: string }>;
 }

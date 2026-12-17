@@ -208,21 +208,20 @@ function PartsTab({ w, act }: T & { act: (a: ActionType, t: string, p?: Record<s
   const db = useDb();
   const { user } = useApp();
   const reqs = partsOf(db, w.id);
-  const store = can(user.role, 'wo.parts.fulfil');
+  const store = can(user.role, 'inv.stores');
   return (
     <section className="card" aria-label="Parts">
-      <div className="card-h"><h2>Part requests</h2><span className="chip sim">M09 fixture for stores decisions</span></div>
+      <div className="card-h"><h2>Part requests</h2><a className="btn sm ghost" href={`#inventory/requests?job=${w.id}`}>Open in Parts & Inventory (M09)</a></div>
       {reqs.length ? <div className="tbl-wrap"><table className="tbl"><thead><tr><th>Request</th><th>Part</th><th>Qty</th><th>Status</th><th>Stock at job site</th><th>Requested</th><th></th></tr></thead><tbody>
         {reqs.map((r) => { const p = db.parts.find((x) => x.id === r.partId); const st = db.stock.find((x) => x.partId === r.partId && x.siteId === r.siteId); const open = ['Requested', 'Short'].includes(r.status); return <tr key={r.id}>
-          <td className="mono">{r.id}</td><td>{p?.partNumber} · {p?.name}</td><td className="mono">{r.qty}</td><td><span className={`badge ${open ? 'sev-High' : 'st-Available'}`}>{r.status}</span>{r.fixtureNote && <div className="faint" style={{ fontSize: 11 }}>{r.fixtureNote}</div>}</td>
+          <td className="mono">{r.id}</td><td>{p?.partNumber} · {p?.name}</td><td className="mono">{r.qty}<div className="faint" style={{ fontSize: 11 }}>res {r.reservedQty ?? 0} · iss {r.issuedQty ?? 0}{r.returnedQty ? ` · ret ${r.returnedQty}` : ''}</div></td><td><span className={`badge ${open ? 'sev-High' : 'st-Available'}`}>{r.status}</span>{r.fixtureNote && <div className="faint" style={{ fontSize: 11 }}>{r.fixtureNote}</div>}</td>
           <td className="mono">{st ? `${st.onHand - st.reserved} free / ${st.onHand}` : '0'}</td><td style={{ fontSize: 12 }}>{fmtDateTime(r.requestedAt)} · {who(db, r.requestedBy)}</td>
           <td>{store && open && <div style={{ display: 'flex', gap: 4 }}>
-            <button className="btn sm" onClick={() => act('wo_fulfil_part', 'Reserve', { mode: 'reserve' }, { kind: 'partRequest', id: r.id })}>Reserve</button>
-            <button className="btn sm" onClick={() => act('wo_fulfil_part', 'Transfer', { mode: 'transfer', fromSiteId: '' }, { kind: 'partRequest', id: r.id })}>Transfer</button>
-            {r.status === 'Requested' && <button className="btn sm ghost" onClick={() => act('wo_fulfil_part', 'Confirm short', { mode: 'short' }, { kind: 'partRequest', id: r.id })}>Short</button>}
+            <button className="btn sm" onClick={() => act('inv_reserve', 'Reserve', {}, { kind: 'partRequest', id: r.id })}>Reserve</button>
+            <button className="btn sm" onClick={() => act('inv_transfer_request', 'Transfer', { fromSiteId: '' }, { kind: 'partRequest', id: r.id })}>Transfer</button>
           </div>}</td>
         </tr>; })}
-      </tbody></table></div> : <Empty>No parts requested. A request never changes stock; stores decide reservations and transfers.</Empty>}
+      </tbody></table></div> : <Empty>No parts requested. A request never changes stock; stores reserve, transfer and issue in M09.</Empty>}
     </section>
   );
 }

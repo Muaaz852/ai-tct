@@ -18,13 +18,14 @@ import { extendWithM05 } from './seed-workorders';
 import { extendWithM06 } from './seed-planning';
 import { extendWithM07 } from './seed-mobile';
 import { extendWithM08 } from './seed-quality';
+import { extendWithM09 } from './seed-inventory';
 import type {
   Asset, Availability, AutomationRule, AutomationRun, Customer, DB, DowntimeEvent, EquipmentTypeId, Fault, HoldReason, KnowledgeDoc, Notification, Part,
   PartRequest, PMInstance, PMPolicy, PMSchedule, Priority, QualityReview, ServiceRecord, SLAPolicy, Site, StockLevel, Technician, TelemetryEvent, User,
   WOStatus, WOType, WorkOrder,
 } from '../domain/types';
 
-export const SCHEMA_VERSION = 18;
+export const SCHEMA_VERSION = 19;
 
 const sites: Site[] = [
   { id: 'S-A', code: 'DSA', name: 'Demo Site A', region: 'Central region (fictional)', timezone: 'Asia/Riyadh', workshopName: 'Workshop A1' },
@@ -480,6 +481,7 @@ export function buildSeed(realAnchorMs: number): DB {
     woTemplates: [], woTasks: [], woLabor: [], woEvidence: [], woHolds: [], woSubmissions: [],
     rosters: [], quals: [], planResources: [], jobReqs: [], planSlots: [], plans: [], rosterExceptions: [], scheduleAcks: [],
     qTemplates: [], inspections: [], qFindings: [], qDecisions: [], holds: [], authorities: [], releases: [],
+    stores: [], buckets: [], movements: [], reservations: [], invTransfers: [], invReceipts: [], counts: [], purchaseRequests: [], partCompat: [], invAuthorities: [],
   };
   extendWithM02(db);
   extendWithM03(db);
@@ -488,6 +490,7 @@ export function buildSeed(realAnchorMs: number): DB {
   extendWithM06(db);
   extendWithM07(db);
   extendWithM08(db);
+  extendWithM09(db);
   return db;
 }
 

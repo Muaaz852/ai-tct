@@ -9,6 +9,7 @@
  */
 import { askMobile } from './mobile-copilot';
 import { askQuality } from './quality-copilot';
+import { askInventory } from './inventory-copilot';
 import { fmtDateTime, fmtDuration, isoDay, nowISO, nowMs } from '../domain/clock';
 import { fmtPct, type Scope } from '../domain/metrics';
 import { ROLES } from '../domain/rbac';
@@ -28,7 +29,7 @@ export const AGENTS: Record<AgentId, { name: string; role: string }> = {
   operations: { name: 'Operations Agent', role: 'Briefing, exception grouping, reasoning and action suggestions' },
   maintenance: { name: 'Maintenance Agent', role: 'Repeat-fault context and approved knowledge retrieval' },
   planning: { name: 'Planning Agent', role: 'Qualified technician availability and assignment proposals' },
-  inventory: { name: 'Inventory Agent', role: 'Parts blockers and stock context' },
+  inventory: { name: 'Inventory Agent', role: 'Parts blockers, stock ledger context, shortage outlook and internal purchase drafts; never reserves, buys or approves compatibility' },
   quality: { name: 'Quality Agent', role: 'Pending evidence and review summaries; never releases equipment' },
   reporting: { name: 'Reporting Agent', role: 'Operational summary from filtered data' },
   automation: { name: 'Automation Coordinator', role: 'Executes approved drafts, notifications and follow-ups and verifies results' },
@@ -245,6 +246,10 @@ export function askCopilot(user: User, question: string, s: Scope, ctx: { except
   // M08 quality intents (release explainer, preflight, criteria RAG, queue, review summary)
   const qa = askQuality(user, q, { base, call, woId, assetId, denied });
   if (qa) return qa;
+
+  // M09 inventory intents (approved part, alternative refusal, outlook, purchase draft, stock, discrepancies)
+  const inv = askInventory(user, q, { base, call, woId, assetId, denied });
+  if (inv) return inv;
 
   // M06 planning intents (candidates, what-if plan, conflicts, capacity, policy)
   const planAns = askPlanning(user, q, { base, call, woId, denied });

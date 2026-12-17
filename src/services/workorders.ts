@@ -23,16 +23,18 @@ import { recordVerifiedCompletion } from './pm';
 import { bookSlot, defaultSlot } from './planning';
 import { liveSlots, overlaps } from '../domain/planning';
 import { inspectionFor, inspectionGaps, templateFor } from '../domain/quality';
+import { syncInventory } from '../domain/inventory';
+import { releaseJobReservations } from './inventory';
 
-export const WO_ACTIONS: ActionType[] = ['wo_create_draft', 'wo_triage', 'wo_assign', 'wo_start', 'wo_hold', 'wo_resume', 'wo_part_request', 'wo_fulfil_part', 'wo_submit', 'wo_request_correction', 'wo_close', 'wo_cancel'];
+export const WO_ACTIONS: ActionType[] = ['wo_create_draft', 'wo_triage', 'wo_assign', 'wo_start', 'wo_hold', 'wo_resume', 'wo_part_request', 'wo_submit', 'wo_request_correction', 'wo_close', 'wo_cancel'];
 export const isWoAction = (t: ActionType) => WO_ACTIONS.includes(t);
 export const WO_ACTION_LABEL: Record<string, string> = {
   wo_create_draft: 'Create work order draft', wo_triage: 'Triage work order', wo_assign: 'Assign technician', wo_start: 'Accept and start work', wo_hold: 'Put job on hold', wo_resume: 'Resume work',
-  wo_part_request: 'Draft part request for stores', wo_fulfil_part: 'Record stores response (M09 fixture)', wo_submit: 'Submit for review', wo_request_correction: 'Request correction',
+  wo_part_request: 'Draft part request for stores', wo_submit: 'Submit for review', wo_request_correction: 'Request correction',
   wo_close: 'Close work order (administrative)', wo_cancel: 'Cancel work order',
 };
 const PERM: Record<string, Permission> = {
-  wo_create_draft: 'wo.createDraft', wo_triage: 'wo.triage', wo_assign: 'wo.assign', wo_start: 'wo.execute', wo_hold: 'wo.hold', wo_resume: 'wo.execute', wo_part_request: 'wo.parts.request', wo_fulfil_part: 'wo.parts.fulfil',
+  wo_create_draft: 'wo.createDraft', wo_triage: 'wo.triage', wo_assign: 'wo.assign', wo_start: 'wo.execute', wo_hold: 'wo.hold', wo_resume: 'wo.execute', wo_part_request: 'wo.parts.request',
   wo_submit: 'wo.execute', wo_request_correction: 'wo.review.correct', wo_close: 'wo.close', wo_cancel: 'wo.cancel',
 };
 export const WO_TYPES: WOType[] = ['Corrective', 'Preventive', 'Inspection', 'Investigation'];
@@ -111,23 +113,6 @@ export function evaluateWo(db: DB, user: User, input: EvalInput): WoEval {
       if (tpl) changes.push(`Bind template ${tpl.id}: ${tpl.tasks.length} task(s), ${tpl.tasks.filter((t) => t.evidence).length} needing evidence`);
       if (src !== 'Manual request') changes.push(`Link source: ${src} ${str(p.faultId || p.pmInstanceId || p.serviceRequestId || p.reworkOf)}`);
       changes.push('Open work orders +1. Equipment status, due targets and stock unchanged.');
-    }
-  } else if (input.actionType === 'wo_fulfil_part') {
-    const pr = db.partRequests.find((x) => x.id === input.target.id);
-    if (!pr) notFound = `Part request ${input.target.id} does not exist.`;
-    wo = db.workOrders.find((w) => w.id === pr?.workOrderId);
-    siteId = pr?.siteId;
-    if (pr) {
-      const mode = str(p.mode) || 'reserve';
-      checks.push({ label: 'Request is waiting for stores', ok: ['Requested', 'Short'].includes(pr.status), detail: pr.status });
-      if (mode === 'reserve') checks.push({ label: 'Stock available at the job site', ok: avail(db, pr.siteId, pr.partId) >= pr.qty, detail: `${avail(db, pr.siteId, pr.partId)} available, ${pr.qty} needed` });
-      if (mode === 'transfer') {
-        const from = str(p.fromSiteId);
-        checks.push({ label: 'Source site is inside your scope', ok: !!from && inScope(user, db, from), detail: from || 'Choose a source site' });
-        checks.push({ label: 'Source site differs and has stock', ok: !!from && from !== pr.siteId && avail(db, from, pr.partId) >= pr.qty, detail: from ? `${avail(db, from, pr.partId)} available at ${db.sites.find((s) => s.id === from)?.name}` : 'Choose a source site' });
-      }
-      changes.push(mode === 'short' ? `${pr.id}: ${pr.status} → Short (no stock change; the job blocker stays)` : mode === 'transfer' ? `Synthetic inter-site transfer of ${pr.qty} from ${p.fromSiteId} to ${pr.siteId}, then reserve. Total stock unchanged; nothing goes negative.` : `Reserve ${pr.qty} at ${pr.siteId}. On-hand unchanged; reserved +${pr.qty}.`);
-      warnings.push('Labeled M09 fixture: full stock issue, return and procurement are delivered in M09.');
     }
   } else {
     wo = db.workOrders.find((w) => w.id === input.target.id);
@@ -217,7 +202,7 @@ export function evaluateWo(db: DB, user: User, input: EvalInput): WoEval {
         checks.push({ label: 'Quantity 1–10', ok: Number.isInteger(qty) && qty >= 1 && qty <= 10, detail: String(qty) });
         if (part) {
           checks.push({ label: 'Catalog compatibility with the asset type', ok: part.compatibleTypes.includes(asset.typeId), detail: `${part.compatibleTypes.join(', ')} vs ${asset.typeId}` });
-          const dup = partsOf(db, w.id).find((x) => x.partId === part.id && ['Requested', 'Short', 'Reserved'].includes(x.status));
+          const dup = partsOf(db, w.id).find((x) => x.partId === part.id && ['Requested', 'Short', 'Reserved', 'Purchase requested'].includes(x.status));
           checks.push({ label: 'No open request for the same part', ok: !dup, detail: dup ? `${dup.id} already ${dup.status}` : undefined });
           changes.push(`Create request: ${part.name} × ${qty} for ${w.id} (status Requested, routed to stores)`);
           changes.push(`Read-only stock at ${db.sites.find((s) => s.id === w.siteId)?.name}: ${avail(db, w.siteId, part.id)} available. Stock is NOT changed by this request.`);
@@ -311,7 +296,7 @@ export function executeWo(user: User, pv: ActionPreviewRecord, via: AuditEntry['
     const audit: AuditFn = (a) => { audit0({ outcome: 'success', ...a }); ids.push(`AUD-${String(d.counters.AUD ?? 0).padStart(6, '0')}`); };
     let resultRef = '';
     let message = '';
-    const w = d.workOrders.find((x) => x.id === (pv.actionType === 'wo_fulfil_part' ? d.partRequests.find((r) => r.id === pv.target.id)?.workOrderId : pv.target.id));
+    const w = d.workOrders.find((x) => x.id === pv.target.id);
     const asset = w ? d.assets.find((a) => a.id === w.assetId)! : undefined;
     switch (pv.actionType) {
       case 'wo_create_draft': {
@@ -422,20 +407,6 @@ export function executeWo(user: User, pv: ActionPreviewRecord, via: AuditEntry['
         resultRef = id; message = `${id} sent to stores. Stock is unchanged until stores acts.`;
         break;
       }
-      case 'wo_fulfil_part': {
-        const r = d.partRequests.find((y) => y.id === pv.target.id)!;
-        const mode = str(p.mode) || 'reserve';
-        const before = r.status;
-        const st = (site: ID) => d.stock.find((s) => s.siteId === site && s.partId === r.partId)!;
-        if (mode === 'transfer') { const from = st(str(p.fromSiteId)); from.onHand -= r.qty; const to = st(r.siteId); to.onHand += r.qty; }
-        if (mode !== 'short') { st(r.siteId).reserved += r.qty; r.status = 'Reserved'; } else r.status = 'Short';
-        r.fixtureNote = mode === 'short' ? 'Stores confirmed shortage (M09 fixture)' : mode === 'transfer' ? `Synthetic inter-site transfer receipt from ${p.fromSiteId} (M09 fixture)` : 'Reserved at site (M09 fixture)';
-        if (w) w.version++;
-        if (mode !== 'short' && w) notify(d, 'technician', w.siteId, `Part ready: ${r.id}`, `${w.id} can resume once all parts are confirmed.`, w.id, `wo-part-ready:${r.id}`, 'AR-30');
-        audit({ action: 'Stores response recorded (M09 fixture)', entity: 'partRequest', entityId: r.id, detail: r.fixtureNote, before, after: r.status });
-        resultRef = r.id; message = `${r.id} ${r.status}. ${r.fixtureNote}.`;
-        break;
-      }
       case 'wo_submit': {
         const x = w!;
         const prev = latestSubmission(d, x.id);
@@ -496,10 +467,9 @@ export function executeWo(user: User, pv: ActionPreviewRecord, via: AuditEntry['
       case 'wo_cancel': {
         const x = w!;
         const from = x.status;
-        for (const r of d.partRequests.filter((y) => y.workOrderId === x.id && ['Reserved', 'Requested', 'Short'].includes(y.status))) {
-          if (r.status === 'Reserved') { const s = d.stock.find((y) => y.siteId === r.siteId && y.partId === r.partId); if (s) s.reserved = Math.max(0, s.reserved - r.qty); }
-          r.status = 'Released';
-        }
+        releaseJobReservations(d, user, x.id, `Job cancelled: ${str(p.reason)}`);
+        for (const r of d.partRequests.filter((y) => y.workOrderId === x.id && ['Reserved', 'Requested', 'Short', 'Purchase requested'].includes(y.status))) { r.status = 'Released'; r.cancelReason = 'Job cancelled'; }
+        syncInventory(d);
         const h = d.woHolds.find((y) => y.workOrderId === x.id && !y.resolvedAt); if (h) { h.resolvedAt = nowISO(); h.resolution = 'Job cancelled'; }
         move(x, 'Cancelled', user.id, `Cancelled: ${str(p.reason)}`);
         x.cancelReason = str(p.reason); x.closedAt = nowISO();
