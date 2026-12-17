@@ -103,6 +103,7 @@ export function evaluateIntel(db: DB, user: User, input: EvalInput) {
       } else if (op === 'disable' || op === 'enable') {
         checks.push({ label: op === 'disable' ? 'Version is active' : 'Version is disabled', ok: r.state === (op === 'disable' ? 'Active' : 'Disabled'), detail: r.state });
         checks.push({ label: 'Reason recorded', ok: str(p.reason).length >= 5 });
+        if (op === 'enable') checks.push({ label: 'No other version of this rule is active', ok: !db.intelRules.some((x) => x.id === r.id && x.version !== r.version && x.state === 'Active') });
         changes.push(op === 'disable' ? `${r.id} v${r.version} → Disabled: no new evaluations; existing signals kept` : `${r.id} v${r.version} → Active`);
       } else if (op === 'revoke') {
         checks.push({ label: 'Version is active, disabled or draft', ok: ['Active', 'Disabled', 'Draft'].includes(r.state), detail: r.state });
@@ -158,7 +159,7 @@ export function executeIntel(user: User, pv: ActionPreviewRecord, via: AuditEntr
         d.intelRules.push({ ...structuredClone(r), version: v, state: 'Draft', params: { lookbackDays: Number(p.lookbackDays ?? r.params.lookbackDays), threshold: Number(p.threshold ?? r.params.threshold) }, draftedBy: user.id, approvedBy: undefined, effectiveFrom: undefined, history: [{ at, by: user.id, note: `Drafted from v${r.version}: ${str(p.reason)}` }] });
         resultRef = `${r.id}@${v}`; message = `${r.id} v${v} drafted. It needs approval by someone else.`;
       } else if (op === 'approve') {
-        for (const x of d.intelRules.filter((y) => y.id === r.id && y.state === 'Active')) { x.state = 'Superseded'; x.history.push({ at, by: user.id, note: `Superseded by v${r.version}` }); }
+        for (const x of d.intelRules.filter((y) => y.id === r.id && (y.state === 'Active' || y.state === 'Disabled'))) { x.state = 'Superseded'; x.history.push({ at, by: user.id, note: `Superseded by v${r.version}` }); }
         Object.assign(r, { state: 'Active', approvedBy: user.id, effectiveFrom: at }); r.history.push({ at, by: user.id, note: 'Approved for demo use' });
         message = `${r.id} v${r.version} is active.`;
       } else {

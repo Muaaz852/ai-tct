@@ -1,3 +1,4 @@
+import { signalVisible } from '../../domain/intelligence';
 import { citationView } from '../../domain/knowledge';
 import { incidentState, incidentVisible, incPriority } from '../../domain/incidents';
 import { isTelemetryStale } from '../../domain/equipment';
@@ -77,6 +78,7 @@ function useGuard(r: RecordRef): string | null {
   }
   const cu = r.kind === 'customer' ? db.customers.find((c) => c.id === r.id) : undefined;
   if (cu && user.role !== 'customer' && !customerSiteIds(db, cu).some((x) => inScope(user, db, x))) return 'This customer account is outside your authorized scope.';
+  if (r.kind === 'intelSignal' || r.kind === 'intelCase') { const sg = r.kind === 'intelSignal' ? db.intelSignals.find((x) => x.id === r.id) : db.intelSignals.find((x) => x.caseId === r.id); if (!sg || !signalVisible(db, user, sg)) return 'This intelligence record is not available to you.'; }
   if (s && !inScope(user, db, s)) return `This record belongs to ${siteName(db, s)}, outside ${user.name}'s authorized scope.`;
   if (user.role === 'technician' && r.kind === 'workOrder') {
     const w = db.workOrders.find((x) => x.id === r.id);
