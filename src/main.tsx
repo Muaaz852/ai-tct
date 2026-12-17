@@ -37,6 +37,8 @@ import { CustomersPage } from './ui/pages/customers';
 import { PlanAssistant, PlanCalendar, PlanConflicts, PlanDispatch, PlanHistory, PlanMyShift, PlanOverview, PlanResources, PlanRoster } from './ui/pages/planning';
 import { WoAssigned, WoBlockers, WoBoard, WoHistory, WoList, WoNewJob, WoOverview, WoReviews, WoTemplates, WoWorkspace } from './ui/pages/workorders';
 import { FilterBar, SearchPalette, Sidebar, Topbar } from './ui/shell/Shell';
+import { LoginPage } from './ui/pages/login';
+import { readSession } from './ui/session';
 import './ui/styles.css';
 
 /** Plain hash routes (artifact-safe). M01 sub-routes map to the M01 module. */
@@ -187,12 +189,24 @@ function App() {
   );
 }
 
+/** Demo sign-in gate: no valid session (none, or expired after 8 h) shows the sign-in screen. */
+function Root() {
+  const [s, setS] = useState(readSession);
+  useEffect(() => {
+    const f = () => setS(readSession());
+    window.addEventListener('tct-session', f); window.addEventListener('storage', f);
+    const t = setInterval(f, 60_000);
+    return () => { window.removeEventListener('tct-session', f); window.removeEventListener('storage', f); clearInterval(t); };
+  }, []);
+  return s.state === 'valid' ? <App /> : <LoginPage expired={s.state === 'expired'} />;
+}
+
 installAutomation(); // M16: the automation engine drains its event queue after each commit
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <AppProvider>
-      <App />
+      <Root />
     </AppProvider>
   </StrictMode>,
 );

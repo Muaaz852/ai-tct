@@ -8,6 +8,7 @@ import { customerView, inboxFor, myJobs } from '../../../domain/mobile';
 import { pmMetrics } from '../../../domain/pm';
 import { can, ROLES, siteScope } from '../../../domain/rbac';
 import { submitFaultReport } from '../../../services/incidents';
+import { endSession } from '../../session';
 import { discardOp, markRead, retryOp, setOffline, signOutClear, syncAll } from '../../../services/mobile';
 import { useApp, useDb } from '../../app-state';
 import { Empty } from '../../components/primitives';
@@ -104,7 +105,7 @@ export function MobMore() {
         <div>Language: <button className="btn sm" onClick={() => set({ lang: lang === 'en' ? 'ar' : 'en' })}>{lang === 'en' ? 'English · switch to Arabic preview' : 'العربية (preview) · switch to English'}</button></div>
         <div>Connectivity: {l.offline ? 'Offline (simulated)' : 'Online'} · camera/microphone: asked only when you use them</div>
         <div>Can: {['wo.execute', 'schedule.ack', 'wo.parts.request', 'meter.submit', 'customer.portal'].filter((p) => can(user.role, p as never)).join(', ') || 'read only'}</div>
-        <button className="btn" onClick={() => { signOutClear(user.id); set({ userId: 'U-MM' }); location.hash = '#operations'; toast('info', 'Signed out of the demo role. Drafts and cached mobile data for that user were removed from this device.'); }}>Sign out (clears this device)</button>
+        <button className="btn" onClick={() => { signOutClear(user.id); toast('info', 'Signed out. Drafts and cached mobile data for that user were removed from this device.'); endSession(); }}>Sign out (clears this device)</button>
       </section>}
     </MobileFrame>
   );

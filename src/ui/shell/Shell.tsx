@@ -1,10 +1,12 @@
 import { inboxFor } from '../../domain/mobile';
 import { signOutClear } from '../../services/mobile';
+import { endSession } from '../session';
 import { woTabsFor } from '../pages/workorders/common';
 import { plTabsFor } from '../pages/planning/common';
 import {
   AlertOctagon, BarChart3, Bell, Bot, Building2, CalendarCheck, CalendarClock, CalendarRange, ChevronDown, ClipboardList, FlaskConical, Globe, HardHat, Languages,
   LayoutDashboard, Layers, Users, Wrench, Menu, Moon, Package, PanelLeftClose, PanelLeftOpen, Plug, Radar, RotateCcw, Search, Settings, ShieldCheck, Sparkles, Sun, Truck, Workflow,
+  LogOut,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { store } from '../../data/store';
@@ -221,6 +223,7 @@ export function Topbar({ current }: { current: ModuleDef }) {
                   {u.name}<small>{u.title} · {u.siteScope === 'all' ? 'All sites' : u.siteScope.join(', ')}</small>
                 </button>
               ))}
+              <button className="mi" onClick={() => { signOutClear(user.id); setMenu(''); endSession(); }}><LogOut size={14} />Sign out<small>Ends the demo session on this device</small></button>
             </div>
           )}
         </div>
