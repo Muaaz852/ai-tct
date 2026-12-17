@@ -29,7 +29,9 @@ export function authorityOf(db: DB, userId: ID, kind: ReviewAuthority['kind'], a
 export function independent(db: DB, userId: ID, w: WorkOrder) {
   const u = db.users.find((x) => x.id === userId);
   const subs = db.woSubmissions.filter((s) => s.workOrderId === w.id).map((s) => s.submittedBy);
-  return !subs.includes(userId) && !(u?.technicianId && u.technicianId === w.assignedTechnicianId);
+  // Anyone who recorded inspection results on this job performed part of the work.
+  const recorders = db.inspections.filter((i) => i.workOrderId === w.id).flatMap((i) => i.results.map((r) => r.by));
+  return !subs.includes(userId) && !recorders.includes(userId) && !(u?.technicianId && u.technicianId === w.assignedTechnicianId);
 }
 
 export function eligibleReviewers(db: DB, review: QualityReview) {

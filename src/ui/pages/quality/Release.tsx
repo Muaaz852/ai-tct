@@ -91,7 +91,9 @@ export function QHistory() {
   const [q, setQ] = useState('');
   const rels = db.releases.filter((r) => sites.includes(r.siteId) && (!q || `${r.assetId} ${r.workOrderIds.join(' ')} ${r.id}`.toLowerCase().includes(q.toLowerCase()))).reverse();
   const decisions = db.qDecisions.filter((d) => { const w = db.workOrders.find((x) => x.id === d.workOrderId); return w && sites.includes(w.siteId) && (!q || `${d.workOrderId} ${w.assetId} ${d.id}`.toLowerCase().includes(q.toLowerCase())); }).reverse();
-  const audit = db.audit.filter((x) => ['review', 'release', 'hold', 'inspection'].includes(x.entity)).slice(-40).reverse();
+  const siteOf = (e: string, id: string) => e === 'release' ? db.releases.find((r) => r.id === id)?.siteId : e === 'hold' ? db.holds.find((h) => h.id === id)?.siteId
+    : e === 'inspection' ? db.inspections.find((i) => i.id === id)?.siteId : db.workOrders.find((w) => w.id === db.reviews.find((r) => r.id === id)?.workOrderId)?.siteId;
+  const audit = db.audit.filter((x) => ['review', 'release', 'hold', 'inspection'].includes(x.entity) && sites.includes(siteOf(x.entity, x.entityId) ?? '')).slice(-40).reverse();
   return (
     <div className="page eq bd">
       <PageTitle icon={<History size={20} strokeWidth={1.5} />} title="Release history and audit" sub="Immutable, version-specific decisions. A later fault or hold appears as its own event; prior releases are never deleted or back-dated."
