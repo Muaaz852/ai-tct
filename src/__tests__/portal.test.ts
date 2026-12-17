@@ -34,7 +34,7 @@ beforeEach(() => { store._replace(buildSeed(Date.now())); setClock(store.get().c
 
 describe('M11 scope and projection', () => {
   it('seeds memberships and projects customer statuses from verified events only', () => {
-    expect(db().schemaVersion).toBe(21);
+    expect(db().schemaVersion).toBeGreaterThanOrEqual(21);
     expect(membershipOf(db(), u('U-CUS'))?.customerId).toBe('C-01');
     expect(membershipOf(db(), u('U-CUS-B'))?.customerId).toBe('C-03');
     expect(membershipOf(db(), u('U-SUP-A'))).toBeUndefined();

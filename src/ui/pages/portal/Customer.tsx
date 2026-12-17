@@ -1,6 +1,7 @@
 import { Bell, Download, FileText, Inbox, MessageSquare, PlusCircle, Sparkles, Truck } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { fmtDateTime } from '../../../domain/clock';
+import { customerRentalView } from '../../../domain/rental';
 import { membershipOf, PORTAL_STEPS, portalAssets, portalInbox, portalReports, portalRequests, portalStatus, type PortalStatus } from '../../../domain/portal';
 import type { FaultReport, PortalRequestType } from '../../../domain/types';
 import { invoke } from '../../../ai/mcp';
@@ -21,6 +22,22 @@ function NoMembership() {
   return <div className="page eq bd"><div className="callout warn">Your portal access is not active. Contact your TCT coordinator to verify your account. No account details are shown until access is verified.</div></div>;
 }
 function useMember() { const db = useDb(); const { user } = useApp(); return { db, user, m: membershipOf(db, user) }; }
+
+/** M12 projection: own confirmed rentals and rental requests only (no fleet calendar, no other customers). */
+function RentalsCard() {
+  const { db, m } = useMember();
+  if (!m) return null;
+  const v = customerRentalView(db, m.customerId, m.siteIds);
+  const live = v.rentals.filter((r) => r.status !== 'Closed');
+  const asks = v.demands.filter((d) => !['Fulfilled', 'Cancelled'].includes(d.status) && !live.some((r) => r.demandId === d.id));
+  return <section className="card" aria-label="Your rentals"><div className="card-title">Your rentals</div>
+    {live.length || asks.length ? <ul className="blist">
+      {live.map((r) => <li key={r.id}><span><b className="mono">{r.id}</b> · {r.type} {r.equipment} · {r.site}<div className="faint" style={{ fontSize: 11.5 }}>{fmtDateTime(r.start)} – {fmtDateTime(r.end)} · {r.status}</div></span></li>)}
+      {asks.map((d) => <li key={d.id}><span><b className="mono">{d.id}</b> · {d.quantity} × {d.type} requested<div className="faint" style={{ fontSize: 11.5 }}>{fmtDateTime(d.start)} – {fmtDateTime(d.end)} · {d.status}{d.confirmedUnits ? ` · ${d.confirmedUnits} confirmed` : ''}</div></span></li>)}
+    </ul> : <Empty>No current rentals.</Empty>}
+    <p className="faint" style={{ fontSize: 11 }}>Shows bookings TCT has confirmed for your account. A request is not a booking until confirmed.</p>
+  </section>;
+}
 
 export function PtHome() {
   const { db, user, m } = useMember();
@@ -52,6 +69,7 @@ export function PtHome() {
           {inbox.length ? <ul className="blist">{inbox.slice(0, 5).map((n) => <li key={n.id}>{!n.read && <span className="badge sev-Medium">New</span>} <b>{n.title}</b> <span className="faint">{fmtDateTime(n.at)}</span></li>)}</ul> : <Empty>No updates yet.</Empty>}
           <a className="btn sm ghost" href="#customer-portal/updates">All updates</a>
         </section>
+        <RentalsCard />
       </div>
     </div>
   );

@@ -916,13 +916,52 @@ export interface SLAPolicy {
   restoreHours: Record<Priority, number>;
 }
 
+/**
+ * One asset, one interval (M12 reservation + assignment lifecycle on the same record, so M02's
+ * activeRental and transfer checks keep working). Booked = confirmed reservation; On hire =
+ * active assignment after a recorded handover; Returned = received, awaiting review; Closed after
+ * an authorized review. Not ownership transfer and not a commercial contract.
+ */
 export interface Rental {
   id: ID;
   assetId: ID;
   customerId: ID;
   start: ISO;
   end: ISO;
-  status: 'Booked' | 'On hire' | 'Returned';
+  status: 'Booked' | 'On hire' | 'Returned' | 'Closed' | 'Cancelled';
+  siteId?: ID;
+  demandId?: ID;
+  originalEnd?: ISO; // first confirmed end, kept across extensions
+  replaces?: ID;
+  replacedBy?: ID;
+  confirmedBy?: ID;
+  confirmedAt?: ISO;
+  handedOverAt?: ISO;
+  returnedAt?: ISO;
+  handoverId?: ID;
+  returnId?: ID;
+  returnHoldId?: ID;
+  review?: { by: ID; at: ISO; decision: 'Return to pool' | 'Route to maintenance'; note: string; releaseId?: ID; workOrderId?: ID };
+  cancelReason?: string;
+  idempotencyKey?: string;
+  version?: number;
+  history?: { at: ISO; by: ID; note: string }[];
+}
+
+// ---------- M12 rental and fleet availability ----------
+export interface RentalDemand {
+  id: ID; customerId: ID; siteId: ID; typeId: EquipmentTypeId; modelIds?: ID[]; quantity: number; start: ISO; end: ISO; purpose: string;
+  source: 'Internal' | 'Customer portal'; original?: string; aiDrafted?: boolean;
+  requested: { typeId: EquipmentTypeId; modelIds?: ID[]; quantity: number; start: ISO; end: ISO }; // as first submitted, kept after review edits
+  status: 'Submitted' | 'Reviewed' | 'Rejected' | 'Cancelled';
+  createdBy: ID; createdAt: ISO; reviewedBy?: ID; reviewedAt?: ISO; reason?: string; version: number; idempotencyKey?: string;
+  history: { at: ISO; by: ID; note: string }[];
+}
+export interface RentalEligibility { id: ID; assetId: ID; customerIds: ID[] | 'ANY'; siteIds: ID[]; applicability: 'Verified' | 'Unverified'; policyRef: string; validFrom: ISO; validTo: ISO; note?: string }
+export interface HandoverRecord {
+  id: ID; rentalId: ID; assetId: ID; kind: 'Handover' | 'Return'; at: ISO; by: ID; scannedCode: string; meterHours?: number;
+  checklistRef: string; checklist: { item: string; result: 'OK' | 'Observation' }[]; condition: string; evidence: string[];
+  acknowledgedBy?: string; discrepancy?: string; synthetic: true;
 }
 
 export interface ServiceRequest {
@@ -1027,6 +1066,7 @@ export type AgentId =
   | 'customer'
   | 'reporting'
   | 'equipment_intel'
+  | 'fleet'
   | 'automation';
 
 export interface AuditEntry {
@@ -1102,7 +1142,9 @@ export type ActionType = 'create_work_order_draft' | 'acknowledge_exception' | '
   | 'cm_customer_draft' | 'cm_customer_status' | 'cm_contact_status' | 'cm_asset_service' | 'cm_agreement_approve'
   | 'cm_pause' | 'cm_milestone' | 'cm_followup' | 'cm_update_save' | 'cm_update_approve'
   // M11 customer portal
-  | 'portal_request_submit' | 'portal_reply' | 'portal_feedback' | 'portal_clarify' | 'portal_publish' | 'portal_withdraw_decide';
+  | 'portal_request_submit' | 'portal_reply' | 'portal_feedback' | 'portal_clarify' | 'portal_publish' | 'portal_withdraw_decide'
+  // M12 rental and fleet availability
+  | 'rnt_demand_submit' | 'rnt_demand_review' | 'rnt_reserve' | 'rnt_cancel' | 'rnt_handover' | 'rnt_return' | 'rnt_return_review' | 'rnt_extend' | 'rnt_replace';
 export interface ActionPreviewRecord {
   id: ID;
   actionType: ActionType;
@@ -1188,7 +1230,9 @@ export type RecordKind =
   | 'contact'
   | 'commDraft'
   | 'publication'
-  | 'caseMessage';
+  | 'caseMessage'
+  | 'rental'
+  | 'rentalDemand';
 
 export type ModuleId =
   | 'M01' | 'M02' | 'M03' | 'M04' | 'M05' | 'M06' | 'M07' | 'M08' | 'M09'
@@ -1353,6 +1397,10 @@ export interface DB {
   caseMessages: CaseMessage[];
   publications: ReportPublication[];
   feedback: CustomerFeedback[];
+  // M12
+  rentalDemands: RentalDemand[];
+  rentalEligibility: RentalEligibility[];
+  handovers: HandoverRecord[];
   counters: Record<string, number>;
   idempotency: Record<string, { at: ISO; resultRef: string }>;
 }

@@ -37,6 +37,7 @@ export const AGENTS: Record<AgentId, { name: string; role: string }> = {
   technician: { name: 'Technician Assistant', role: 'Planned for M07' },
   customer: { name: 'Customer Service Agent', role: 'M10 accounts, service commitments and customer-update drafts; M11 customer portal assistant (own requests, equipment, approved reports and guidance)' },
   equipment_intel: { name: 'Equipment Intelligence Agent', role: 'Planned for M15' },
+  fleet: { name: 'Fleet Agent', role: 'M12 rental demand, deterministic candidate ranking, conflict and extension explanations, replacement options and demand forecast; never books, releases or extends on its own' },
 };
 
 const N = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];

@@ -236,7 +236,7 @@ describe('AI boundaries, RAG and MCP', () => {
   it('AC43: no AI tool can accept, release or clear holds; commit path refuses MCP', () => {
     const names = toolCatalog().map((t) => t.name);
     expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual([]);
-    expect(names.some((n) => /release_asset|accept_review|clear_hold|set_availability/.test(n))).toBe(false);
+    expect(names.some((n) => /(^|_)(release_asset|accept_review|clear_hold|set_availability)/.test(n))).toBe(false); // word-bounded: get_asset_availability_calendar (M12, read-only) is fine
     scenarioAAccepted();
     const p = pv('U-SUP-A', 'q_release', 'BLT-205', { attest: true, reason: 'All gates satisfied in demo' }, 'asset');
     for (const tool of ['confirm_assignment', 'confirm_correction_request', 'confirm_job_action']) expect(invoke(u('U-SUP-A'), tool, { previewId: p.id }).ok).toBe(false);

@@ -25,6 +25,7 @@ import { evaluateWo, executeWo, isWoAction, WO_ACTION_LABEL, woTargetVersion } f
 import { evaluateQuality, executeQuality, HUMAN_ONLY, isQualityAction, Q_ACTION_LABEL, qualityTargetVersion } from './quality';
 import { CM_ACTION_LABEL, CM_HUMAN_ONLY, customerTargetVersion, evaluateCustomer, executeCustomer, isCustomerAction } from './customers';
 import { PORTAL_ACTION_LABEL, PORTAL_HUMAN_ONLY, evaluatePortal, executePortal, isPortalAction, portalTargetVersion } from './portal';
+import { RENTAL_ACTION_LABEL, RNT_HUMAN_ONLY, evaluateRental, executeRental, isRentalAction, rentalTargetVersion } from './rental';
 import { evaluateInventory, executeInventory, INV_ACTION_LABEL, INV_HUMAN_ONLY, inventoryTargetVersion, isInventoryAction } from './inventory';
 import { bookSlot, defaultSlot, evaluatePlan, executePlan, isPlanAction, PLAN_ACTION_LABEL, planTargetVersion } from './planning';
 
@@ -45,6 +46,7 @@ export const ACTION_LABEL: Record<ActionType, string> = {
   ...(INV_ACTION_LABEL as Record<string, string>),
   ...(CM_ACTION_LABEL as Record<string, string>),
   ...(PORTAL_ACTION_LABEL as Record<string, string>),
+  ...(RENTAL_ACTION_LABEL as Record<string, string>),
   ...(EQUIPMENT_ACTION_LABEL as Record<Exclude<ActionType, 'acknowledge_exception' | 'assign_owner' | 'dismiss_exception' | 'request_follow_up' | 'create_work_order_draft' | 'submit_assignment_proposal' | 'approve_assignment'>, string>),
 };
 const PERM: Partial<Record<ActionType, Permission>> = {
@@ -84,6 +86,7 @@ export function targetVersion(db: DB, t: PreviewTarget, actionType?: ActionType)
   if (actionType && isInventoryAction(actionType)) return inventoryTargetVersion(db, t);
   if (actionType && isCustomerAction(actionType)) return customerTargetVersion(db, t);
   if (actionType && isPortalAction(actionType)) return portalTargetVersion(db, t);
+  if (actionType && isRentalAction(actionType)) return rentalTargetVersion(db, t);
   if (['pmInstance', 'pmPolicy', 'pmEnrollment', 'pmProposal', 'pmException'].includes(t.kind)) return pmTargetVersion(db, t);
   if (t.kind === 'asset') return `${equipmentTargetVersion(db, t)}|pm${db.pmEnrollments.filter((e) => e.assetId === t.id).length}`;
   if (['fault', 'correlation', 'escalation', 'customerUpdate'].includes(t.kind)) return incidentTargetVersion(db, t);
@@ -115,6 +118,7 @@ export function evaluate(db: DB, user: User, input: PreviewInput) {
   if (isInventoryAction(input.actionType)) return { ...evaluateInventory(db, user, input), ex: undefined as ExceptionItem | undefined };
   if (isCustomerAction(input.actionType)) return { ...evaluateCustomer(db, user, input), ex: undefined as ExceptionItem | undefined };
   if (isPortalAction(input.actionType)) return { ...evaluatePortal(db, user, input), ex: undefined as ExceptionItem | undefined };
+  if (isRentalAction(input.actionType)) return { ...evaluateRental(db, user, input), ex: undefined as ExceptionItem | undefined };
   if (isPmAction(input.actionType)) return { ...evaluatePm(db, user, input), ex: undefined as ExceptionItem | undefined };
   if (isIncidentAction(input.actionType)) return { ...evaluateIncident(db, user, input), ex: undefined as ExceptionItem | undefined };
   if (isEquipmentAction(input.actionType)) return { ...evaluateEquipment(db, user, input), ex: undefined as ExceptionItem | undefined };
@@ -277,7 +281,7 @@ export function commitPreview(user: User, previewId: ID, via: AuditEntry['via'] 
     }
     if (pv.status !== 'Open') throw new ActionError('validation', `Preview ${pv.id} is ${pv.status.toLowerCase()}. Create a new preview.`);
     if (pv.createdBy !== user.id) throw new ActionError('unauthorized', 'Only the user who reviewed the preview can confirm it.');
-    if ((HUMAN_ONLY.includes(pv.actionType) || INV_HUMAN_ONLY.includes(pv.actionType) || CM_HUMAN_ONLY.includes(pv.actionType) || PORTAL_HUMAN_ONLY.includes(pv.actionType)) && via !== 'UI') throw new ActionError('unauthorized', `${ACTION_LABEL[pv.actionType]} is a protected human decision; it cannot be confirmed through ${via}.`);
+    if ((HUMAN_ONLY.includes(pv.actionType) || INV_HUMAN_ONLY.includes(pv.actionType) || CM_HUMAN_ONLY.includes(pv.actionType) || PORTAL_HUMAN_ONLY.includes(pv.actionType) || RNT_HUMAN_ONLY.includes(pv.actionType)) && via !== 'UI') throw new ActionError('unauthorized', `${ACTION_LABEL[pv.actionType]} is a protected human decision; it cannot be confirmed through ${via}.`);
     if (Date.now() > pv.expiresAtReal) throw new ActionError('expired', `Preview ${pv.id} expired. Refresh and preview again.`);
     const input: PreviewInput = { actionType: pv.actionType, target: pv.target, params: pv.params };
     const ev = evaluate(db, user, input);
@@ -302,6 +306,7 @@ export function commitPreview(user: User, previewId: ID, via: AuditEntry['via'] 
     if (isInventoryAction(pv.actionType)) return executeInventory(user, pv, via);
     if (isCustomerAction(pv.actionType)) return executeCustomer(user, pv, via);
     if (isPortalAction(pv.actionType)) return executePortal(user, pv, via);
+    if (isRentalAction(pv.actionType)) return executeRental(user, pv, via);
     if (isPmAction(pv.actionType)) return executePm(user, pv, via);
     if (isIncidentAction(pv.actionType)) return executeIncident(user, pv, via);
     if (isEquipmentAction(pv.actionType)) return executeEquipment(user, pv, via);

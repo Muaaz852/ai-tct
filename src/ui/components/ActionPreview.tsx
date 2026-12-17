@@ -6,6 +6,7 @@
  */
 import { CustomerParams } from './CustomerParams';
 import { PortalParams } from './PortalParams';
+import { RentalParams } from './RentalParams';
 import { AlertTriangle, CheckCircle2, FlaskConical, ShieldCheck, X, XCircle } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { candidatesFor } from '../../domain/metrics';
@@ -256,6 +257,7 @@ function PreviewModal() {
             {/^(plan_|roster_|schedule_)/.test(input.actionType) && <PlanParams actionType={input.actionType} params={params} setParams={setParams} />}
             {input.actionType.startsWith('q_') && <QualityParams actionType={input.actionType} params={params} setParams={setParams} />}
             {input.actionType.startsWith('cm_') && <CustomerParams actionType={input.actionType} params={params} setParams={setParams} db={db} targetId={input.target.id} />}
+            {input.actionType.startsWith('rnt_') && <RentalParams actionType={input.actionType} params={params} setParams={setParams} db={db} targetId={input.target.id} />}
             {input.actionType.startsWith('portal_') && <PortalParams actionType={input.actionType} params={params} setParams={setParams} />}
             {input.actionType.startsWith('inv_') && <InventoryParams actionType={input.actionType} params={params} setParams={setParams} db={db} targetId={input.target.id} />}
             {input.actionType.startsWith('pm_') && <PmParams actionType={input.actionType} params={params} setParams={setParams} db={db} targetId={input.target.id} />}

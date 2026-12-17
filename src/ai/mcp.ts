@@ -9,6 +9,7 @@
  * (never direct database access, raw SQL or provider secrets).
  */
 import { PORTAL_TOOLS } from './mcp-portal';
+import { RENTAL_TOOLS } from './mcp-rental';
 import { CUSTOMER_TOOLS } from './mcp-customers';
 import { HOUR, ms, nowISO, nowMs } from '../domain/clock';
 import {
@@ -226,7 +227,7 @@ const TOOLS: ToolDef[] = [
   })),
 ];
 // M02 equipment tools share the same registry, permission checks and audit trace.
-TOOLS.push(...EQUIPMENT_TOOLS, ...INCIDENT_TOOLS, ...PM_TOOLS, ...WO_TOOLS, ...PLAN_TOOLS, ...MOBILE_TOOLS, ...QUALITY_TOOLS, ...INVENTORY_TOOLS, ...CUSTOMER_TOOLS, ...PORTAL_TOOLS);
+TOOLS.push(...EQUIPMENT_TOOLS, ...INCIDENT_TOOLS, ...PM_TOOLS, ...WO_TOOLS, ...PLAN_TOOLS, ...MOBILE_TOOLS, ...QUALITY_TOOLS, ...INVENTORY_TOOLS, ...CUSTOMER_TOOLS, ...PORTAL_TOOLS, ...RENTAL_TOOLS);
 
 export const toolCatalog = () => TOOLS.map(({ name, mode, description, permission, input, output }) => ({ name, mode, description, permission, input, output }));
 
