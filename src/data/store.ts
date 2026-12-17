@@ -121,6 +121,7 @@ export const store = {
    * dataVersion, so previewing and cancelling never changes any total (AC11).
    */
   meta<T>(actor: Pick<User, 'id' | 'role'>, via: AuditEntry['via'], fn: (d: DB, audit: (a: Omit<AuditEntry, 'id' | 'at' | 'actorUserId' | 'actorRole' | 'via'>) => void) => T): T {
+    if (via !== 'System' && db.users.some((u) => u.id === actor.id) && !activeAccount(db, actor.id)) throw new ActionError('unauthorized', 'This account is suspended or revoked. No change was made.');
     const draft = structuredClone(db);
     const entries: AuditEntry[] = [];
     const result = fn(draft, (a) =>

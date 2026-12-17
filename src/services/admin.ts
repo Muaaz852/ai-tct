@@ -13,7 +13,7 @@ import { nextId, store } from '../data/store';
 import { isOpen } from '../domain/workflow';
 import { ActionError } from './errors';
 
-const need = (user: User, perm: Permission) => { if (!can(user.role, perm)) throw new ActionError('unauthorized', `${ROLES[user.role].label} cannot do this (${perm}).`); };
+const need = (user: User, perm: Permission) => { const db = store.get(); if (db.users.some((u) => u.id === user.id) && !activeAccount(db, user.id)) throw new ActionError('unauthorized', 'This account is suspended or revoked.'); if (!can(user.role, perm)) throw new ActionError('unauthorized', `${ROLES[user.role].label} cannot do this (${perm}).`); };
 const uiOnly = (via: AuditEntry['via']) => { if (via !== 'UI') throw new ActionError('unauthorized', 'Access and policy decisions need a signed-in person in the app; an agent or tool cannot make them.'); };
 const CONFIG_RULES: Record<string, { type: 'number' | 'string'; min?: number; max?: number; owner: RoleId }> = {
   'fleet.staleThresholdHours': { type: 'number', min: 1, max: 168, owner: 'maint_manager' },

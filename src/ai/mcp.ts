@@ -257,7 +257,7 @@ export function invoke<T = any>(user: User, name: string, args: Record<string, u
     summary = `${err.code}: ${err.message}`;
     result = { ok: false, error: { code: err.code, message: err.message }, callId: '' };
   }
-  const callId = store.meta(user, 'MCP', (d) => {
+  const callId = store.meta(user, outcome === 'denied' ? 'System' : 'MCP', (d) => { // denied calls (incl. suspended accounts) must still be logged
     const id = nextId(d, 'MCP');
     d.mcpLog.push({ id, at: nowISO(), tool: name, mode: tool?.mode === 'preview' ? 'draft' : (tool?.mode ?? 'read'), actorRole: user.role, actorUserId: user.id, agent, args: redact(args), outcome, resultSummary: summary, durationMs: Math.round(performance.now() - t0) });
     if (d.mcpLog.length > 400) d.mcpLog.splice(0, d.mcpLog.length - 400);

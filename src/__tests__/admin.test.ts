@@ -33,6 +33,10 @@ describe('M18 identity, scope and authority', () => {
     expect(invoke(r, 'get_effective_permissions', {}).ok).toBe(false);
     expect(code(() => store.transact(r, 'UI', () => 1))).toBe('unauthorized');
     expect(effectiveAccess(db(), 'U-RST').permissions).toHaveLength(0);
+    store.meta(ADM(), 'System', (d) => { d.users.find((x) => x.id === 'U-RST')!.role = 'admin'; });
+    expect(code(() => exportAudit(u('U-RST')))).toBe('unauthorized');
+    expect(code(() => draftAccess(u('U-RST'), 'scope_grant', { userId: 'U-TEC', siteId: 'S-B', days: 2 }, 'suspended admin'))).toBe('unauthorized');
+    expect(code(() => store.meta(u('U-RST'), 'UI', () => 1))).toBe('unauthorized');
   });
   it('AC10-AC13: a scope grant is inactive until another person approves; it expires and can be revoked', () => {
     const sup = () => u('U-SUP-C');
