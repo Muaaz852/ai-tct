@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { store } from '../data/store';
 import { buildSeed } from '../data/seed';
 import { setClock } from '../domain/clock';
+import { reportVisible } from '../domain/incidents';
 import { membershipOf, portalAssets, portalInbox, portalReports, portalRequests, portalStatus } from '../domain/portal';
 import type { User } from '../domain/types';
 import { ActionError } from '../services/errors';
@@ -73,6 +74,18 @@ describe('M11 scope and projection', () => {
     const r = invoke(u('U-CUS'), 'get_my_requests', {});
     expect(r.ok).toBe(false);
     expect(failed(pv('U-CUS', 'portal_request_submit', 'new', 'portal-request', { siteId: 'S-A', symptom: 'Unit will not start at all', submitKey: 'k-rev-1', requestType: 'Equipment issue' }))).toContain('Your portal access is active');
+    // M03 report visibility follows the same membership rule (no sibling path)
+    expect(db().reports.some((r) => reportVisible(db(), u('U-CUS'), r))).toBe(false);
+  });
+
+  it('M03 report visibility matches portal scope; reply keys never replay across accounts', () => {
+    const own = db().reports.filter((r) => reportVisible(db(), u('U-CUS'), r) && r.channel === 'Customer portal').map((r) => r.id).sort();
+    expect(own).toEqual(portalRequests(db(), u('U-CUS')).map((r) => r.id).sort());
+    expect(reportVisible(db(), u('U-CUS-B'), db().reports.find((r) => r.id === rid('a'))!)).toBe(false);
+    const a = go('U-CUS', 'portal_reply', 'report', rid('b'), { text: 'Unit is parked at line B.', key: 'k-shared-1' });
+    const b = go('U-CUS-B', 'portal_reply', 'report', rid('f'), { text: 'Belt loader is at bay 3.', key: 'k-shared-1' });
+    expect(b.resultRef).not.toBe(a.resultRef);
+    expect(db().caseMessages.find((m) => m.id === b.resultRef)?.reportId).toBe(rid('f'));
   });
 });
 

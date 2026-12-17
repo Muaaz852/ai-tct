@@ -17,7 +17,8 @@ const Strip = () => <DemoBadge note="Internal coordinator view of the M11 custom
 export function PtCases({ focus }: { focus?: string }) {
   const db = useDb();
   const { user, requestAction } = useApp();
-  const attention = can(user.role, 'cust.view') ? portalCaseQueue(db, user).items : [];
+  if (!can(user.role, 'cust.view')) return <div className="page eq bd"><Strip /><Empty>Portal cases need customer-view permission. Report publications are on the next tab.</Empty></div>;
+  const attention = portalCaseQueue(db, user).items;
   const all = db.reports.filter((r) => r.channel === 'Customer portal' && !!(r.siteId ?? r.portal?.siteId) && inScope(user, db, (r.siteId ?? r.portal?.siteId)!)).sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
   const sel = all.find((r) => r.id === focus);
   const thread = sel ? db.caseMessages.filter((m) => m.reportId === sel.id).sort((a, b) => a.at.localeCompare(b.at)) : [];

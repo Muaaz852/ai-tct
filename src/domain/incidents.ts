@@ -7,6 +7,7 @@
 import { DAY, HOUR, ms, nowMs } from './clock';
 import { assetVisible, isTelemetryStale } from './equipment';
 import { periodRange, type Scope } from './metrics';
+import { membershipOf, requestVisible } from './portal';
 import { inScope } from './rbac';
 import type { Asset, DB, Fault, FaultReport, IncidentCategory, IncidentPriority, IncidentState, User, WorkOrder } from './types';
 import { isOpen } from './workflow';
@@ -57,11 +58,12 @@ export function closureBlockers(db: DB, f: Fault): string[] {
 
 export function incidentVisible(db: DB, user: User, f: Fault): boolean {
   const a = db.assets.find((x) => x.id === f.assetId);
-  if (user.role === 'customer') return !!a && assetVisible(db, user, a) && f.customerId === user.customerScope;
+  if (user.role === 'customer') return !!membershipOf(db, user) && !!a && assetVisible(db, user, a) && f.customerId === user.customerScope;
   return inScope(user, db, f.siteId);
 }
 export function reportVisible(db: DB, user: User, r: FaultReport): boolean {
-  if (user.role === 'customer') return r.reporterUserId === user.id || (!!r.customerId && r.customerId === user.customerScope && r.channel === 'Customer portal');
+  // One rule for customers: portal cases follow the M11 membership role/site scope; anything else needs an active membership and own authorship.
+  if (user.role === 'customer') return r.channel === 'Customer portal' ? requestVisible(db, user, r) : r.reporterUserId === user.id && !!membershipOf(db, user);
   if (user.role === 'technician') return r.reporterUserId === user.id || (!!r.siteId && inScope(user, db, r.siteId));
   return !r.siteId || inScope(user, db, r.siteId);
 }

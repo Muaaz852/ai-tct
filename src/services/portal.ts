@@ -179,7 +179,7 @@ export function executePortal(user: User, pv: ActionPreviewRecord, via: AuditEnt
       }
       case 'portal_reply': {
         const r = d.reports.find((x) => x.id === pv.target.id)!;
-        const key = `portal-msg:${str(p.key)}`;
+        const key = `portal-msg:${user.id}:${r.id}:${str(p.key)}`; // scoped so one account's key can never replay into another case
         const prior = d.caseMessages.find((x) => x.idempotencyKey === key);
         if (prior) { resultRef = prior.id; message = 'Message already received.'; replayed = true; break; }
         const kind = (str(p.kind) || 'Customer reply') as CaseMessage['kind'];

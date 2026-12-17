@@ -1,3 +1,4 @@
+import { can } from '../../../domain/rbac';
 import { useApp } from '../../app-state';
 import { PtAsset, PtAssistant, PtEquipment, PtHome, PtNew, PtReports, PtRequest, PtRequests, PtUpdates } from './Customer';
 import { PtCases, PtPublications } from './Staff';
@@ -10,7 +11,8 @@ export function PortalPage({ sub }: { sub: string }) {
   const qs = new URLSearchParams(query ?? '');
   const id = decodeURIComponent(b).toUpperCase();
   if (user.role !== 'customer') {
-    if (a === 'publications') return <PtPublications />;
+    // Roles without customer-view (e.g. quality) only get report publications, never the case list or threads.
+    if (a === 'publications' || !can(user.role, 'cust.view')) return <PtPublications />;
     return <PtCases focus={a === 'case' ? id : undefined} />;
   }
   if (a === 'requests') return <PtRequests status={qs.get('s') ?? undefined} />;
