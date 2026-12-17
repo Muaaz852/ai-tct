@@ -125,6 +125,10 @@ describe('M10 scope and ownership', () => {
     expect(r.ok && r.data.every((a: { siteId: string }) => a.siteId === 'S-A')).toBe(true);
     const w = invoke(u('U-SUP-A'), 'get_customer_work', { customerId: 'C-01' });
     expect(w.ok && w.data.some((x: { id: string }) => x.id === 'WO-021')).toBe(false); // WO-021 is at Site B
+    const rel = invoke(u('U-SUP-C'), 'list_customer_sites', { customerId: 'C-03' });
+    expect(rel.ok && rel.data.every((r: { siteId: string }) => r.siteId === 'S-C')).toBe(true);
+    const unver = invoke(u('U-SUP-B'), 'list_customer_sites', { customerId: 'C-04' });
+    expect(unver.ok && unver.data.some((r: { siteId: string }) => r.siteId === 'S-C')).toBe(false); // Unverified S-C relationship is outside Site B scope
   });
 
   it('owner, service customer and custodian stay separate; reassignment is prospective', () => {
@@ -150,6 +154,9 @@ describe('M10 scope and ownership', () => {
     const c = db().customers.find((x) => x.id === r.resultRef)!;
     expect(c.status).toBe('Draft');
     expect(db().commitmentInstances.some((i) => i.customerId === c.id)).toBe(false);
+    // A Site C supervisor cannot see or activate a draft proposed only for Site A.
+    expect(customerVisible(db(), u('U-SUP-C'), c)).toBe(false);
+    expect(failed(pv('U-SUP-C', 'cm_customer_status', 'customer', c.id, { status: 'Active', reason: 'Not my site' }))).toContain('Account has a site inside your scope');
     go('U-OPS', 'cm_customer_status', 'customer', c.id, { status: 'Active', reason: 'Verified for demo' });
     expect(db().customerSites.find((x) => x.customerId === c.id)!.status).toBe('Active');
   });

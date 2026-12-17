@@ -171,7 +171,8 @@ export const customerSiteIds = (db: DB, c: Customer) => [...new Set([...c.siteId
 export function customerVisible(db: DB, user: User, c?: Customer) {
   if (!c || user.role === 'customer' || !can(user.role, 'cust.view')) return false;
   const mine = siteScope(user, db);
-  return c.status === 'Draft' ? can(user.role, 'cust.manage') : customerSiteIds(db, c).some((s) => mine.includes(s));
+  if (c.status === 'Draft') return can(user.role, 'cust.manage') && db.customerSites.some((r) => r.customerId === c.id && r.status !== 'Ended' && mine.includes(r.siteId));
+  return customerSiteIds(db, c).some((s) => mine.includes(s));
 }
 export const visibleCustomers = (db: DB, user: User) => db.customers.filter((c) => customerVisible(db, user, c));
 export const scopedSites = (db: DB, user: User, c: Customer) => customerSiteIds(db, c).filter((s) => siteScope(user, db).includes(s));

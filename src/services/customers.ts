@@ -64,7 +64,8 @@ export function evaluateCustomer(db: DB, user: User, input: EvalInput) {
   let notFound: string | undefined;
   const tg = input.target;
   const reasonCheck = (min = 5) => checks.push({ label: 'Reason recorded', ok: str(p.reason).length >= min, detail: str(p.reason) || `Reason required (${min}+ characters)` });
-  const custScope = (c: Customer) => checks.push({ label: 'Account has a site inside your scope', ok: c.status === 'Draft' || customerSiteIds(db, c).some((s) => inScope(user, db, s)), detail: customerSiteIds(db, c).join(', ') || 'Proposed only' });
+  const proposed = (c: Customer) => db.customerSites.filter((r) => r.customerId === c.id && r.status !== 'Ended').map((r) => r.siteId);
+  const custScope = (c: Customer) => { const sites = c.status === 'Draft' ? proposed(c) : customerSiteIds(db, c); checks.push({ label: 'Account has a site inside your scope', ok: sites.some((s) => inScope(user, db, s)), detail: sites.join(', ') || 'No sites' }); };
   switch (input.actionType) {
     case 'cm_customer_draft': {
       const nm = str(p.name);
@@ -93,6 +94,7 @@ export function evaluateCustomer(db: DB, user: User, input: EvalInput) {
       if (from === 'Draft' && to === 'Active') {
         const prop = db.customerSites.filter((r) => r.customerId === c.id && r.status === 'Unverified');
         checks.push({ label: 'At least one proposed site relationship to verify', ok: prop.length > 0, detail: prop.map((r) => r.siteId).join(', ') || 'None' });
+        checks.push({ label: 'Every proposed site is inside your scope', ok: prop.every((r) => inScope(user, db, r.siteId)), detail: prop.map((r) => r.siteId).join(', ') });
         changes.push(`Verify site relationships ${prop.map((r) => r.siteId).join(', ')}`);
       }
       changes.push(`${c.id} status ${from} → ${to}: ${str(p.reason)}`);
