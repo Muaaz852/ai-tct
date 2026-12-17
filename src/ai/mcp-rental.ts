@@ -28,7 +28,7 @@ export function replacementPlan(db: DB, user: User, rentalId: string) {
   const a = db.assets.find((x) => x.id === r.assetId)!;
   const w = db.workOrders.find((x) => x.assetId === a.id && x.type === 'Corrective' && !['Closed', 'Cancelled'].includes(x.status));
   const start = new Date(Math.max(nowMs(), ms(r.start))).toISOString();
-  const c = candidatesFor(db, { customerId: r.customerId, siteId: r.siteId ?? a.siteId, typeId: a.typeId, start, end: r.end, excludeRentalIds: [r.id] });
+  const c = candidatesFor(db, { customerId: r.customerId, siteId: r.siteId ?? a.siteId, typeId: a.typeId, start, end: r.end, excludeRentalIds: [r.id] }, siteScope(user, db));
   c.eligible = c.eligible.filter((x) => x.assetId !== a.id); c.blocked = c.blocked.filter((x) => x.assetId !== a.id); c.conditional = c.conditional.filter((x) => x.assetId !== a.id);
   const ex = explainCandidates(c, 1);
   return { rentalId: r.id, affected: affected(db, a.id), original: { assetId: a.id, availability: a.availability, source: w ? `${w.id} ${w.status}: ${w.title}` : null }, window: { start, end: r.end }, options: c.eligible.map((x) => ({ assetId: x.assetId, score: x.score })),
@@ -47,7 +47,9 @@ export const RENTAL_TOOLS: ToolDef[] = [
       const q = d ? { customerId: d.customerId, siteId: d.siteId, typeId: d.typeId, modelIds: d.modelIds, start: d.start, end: d.end }
         : { customerId: a.customerId ?? '*', siteId: a.siteId ?? siteScope(user, db)[0], typeId: a.typeId as EquipmentTypeId, start: a.start ?? new Date(nowMs() + 3600_000).toISOString(), end: a.end ?? new Date(nowMs() + 5 * 3600_000).toISOString() };
       if (!q.typeId) throw new ActionError('validation', 'Give a demand id or an equipment class.');
-      const c = candidatesFor(db, q);
+      if (!inScope(user, db, q.siteId)) throw new ActionError('unauthorized', `Site ${q.siteId} is outside your scope.`);
+      if (q.customerId !== '*' && !db.customerSites.some((cs) => cs.customerId === q.customerId && cs.siteId === q.siteId && cs.status === 'Active')) throw new ActionError('validation', `No active customer relationship for ${q.customerId} at ${q.siteId}.`);
+      const c = candidatesFor(db, q, siteScope(user, db));
       const need = d ? demandProgress(db, d).remaining : 1;
       return { ...src, demandId: d?.id ?? null, window: { start: q.start, end: q.end }, need, eligible: c.eligible.map((x) => ({ assetId: x.assetId, score: x.score, scoreParts: x.scoreParts })), conditional: c.conditional.map((x) => ({ assetId: x.assetId, gates: x.gates.filter((g) => g.state !== 'Pass') })),
         blocked: c.blocked.map((x) => ({ assetId: x.assetId, gates: x.gates.filter((g) => g.state === 'Blocked') })), excludedNoRights: c.noRights.map((x) => x.assetId), explanation: explainCandidates(c, Math.max(1, need)), asOf: nowISO() };

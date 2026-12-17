@@ -121,8 +121,9 @@ export function evaluateCandidate(db: DB, assetId: ID, q: CandidateReq, at = now
 }
 
 /** Candidates for a request: approved pool first (ranked), then everything else of the class in scope as excluded. */
-export function candidatesFor(db: DB, q: CandidateReq, at = nowMs()) {
-  const sites = new Set([q.siteId, ...db.sites.map((s) => s.id)]);
+/** siteIds: the caller's permitted sites; units elsewhere are never evaluated or described. */
+export function candidatesFor(db: DB, q: CandidateReq, siteIds: ID[], at = nowMs()) {
+  const sites = new Set(siteIds);
   const all = db.assets.filter((a) => a.lifecycle === 'Active' && a.typeId === q.typeId && sites.has(a.siteId)).map((a) => evaluateCandidate(db, a.id, q, at));
   const rank = (x: Candidate, y: Candidate) => (y.score ?? 0) - (x.score ?? 0) || x.assetId.localeCompare(y.assetId);
   const pooled = (c: Candidate) => !!eligibilityOf(db, c.assetId, at);

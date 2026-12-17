@@ -122,6 +122,8 @@ export function evaluateRental(db: DB, user: User, input: EvalInput) {
       checks.push({ label: 'Demand reviewed and still open', ok: d.status === 'Reviewed' && ms(d.end) > now, detail: `${d.status}; ends ${fmtDateTime(d.end)}` });
       checks.push({ label: `Units chosen within the remaining quantity (${pr.remaining} of ${d.quantity})`, ok: list.length >= 1 && list.length <= pr.remaining && new Set(list).size === list.length, detail: list.join(', ') || 'Choose at least one eligible unit' });
       for (const id of list) {
+        const ua = db.assets.find((x) => x.id === id);
+        if (!ua || !inScope(user, db, ua.siteId)) { checks.push({ label: `${id}: unit inside your site scope`, ok: false, detail: 'Not found in your scope' }); continue; }
         const c = evaluateCandidate(db, id, { customerId: d.customerId, siteId: d.siteId, typeId: d.typeId, modelIds: d.modelIds, start: d.start, end: d.end });
         checks.push({ label: `${id}: deterministic constraints Eligible`, ok: c.result === 'Eligible', detail: c.result === 'Eligible' ? `Eligible (score ${c.score})` : `${c.result}: ${failing(c)}` });
       }
@@ -210,6 +212,8 @@ export function evaluateRental(db: DB, user: User, input: EvalInput) {
       checks.push({ label: 'No replacement already arranged', ok: !live || live.status === 'Cancelled', detail: live ? `${live.id} ${live.status}` : 'None' });
       const rep = str(p.assetId).toUpperCase();
       const start = new Date(Math.max(now, ms(r.start))).toISOString();
+      const repA = rep ? db.assets.find((x) => x.id === rep) : undefined;
+      if (rep && (!repA || !inScope(user, db, repA.siteId))) { checks.push({ label: 'Replacement unit inside your site scope', ok: false, detail: 'Not found in your scope' }); break; }
       const c = rep ? evaluateCandidate(db, rep, { customerId: r.customerId, siteId: r.siteId ?? a.siteId, typeId: a.typeId, start, end: r.end }) : undefined;
       checks.push({ label: 'Replacement unit is Eligible for the remaining interval', ok: !!c && rep !== a.id && c.result === 'Eligible', detail: !rep ? 'Choose a unit' : rep === a.id ? 'Same unit' : c!.result === 'Eligible' ? `${rep} Eligible (score ${c!.score})` : `${c!.result}: ${failing(c!)}` });
       checks.push({ label: 'Replacement key present', ok: str(p.key).length >= 6, detail: str(p.key) || 'Missing' });

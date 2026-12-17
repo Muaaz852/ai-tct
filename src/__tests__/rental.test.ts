@@ -18,13 +18,14 @@ import { askFleet, draftDemand } from '../ai/rental-agent';
 
 const u = (id: string) => store.get().users.find((x) => x.id === id)! as User;
 const db = () => store.get();
+const ALL = ['S-A', 'S-B', 'S-C'];
 const pv = (userId: string, actionType: string, kind: string, id: string, params: Record<string, unknown> = {}, via: 'UI' | 'MCP' = 'UI') =>
   createPreview(u(userId), { actionType: actionType as never, target: { kind: kind as never, id }, params }, via);
 const go = (userId: string, actionType: string, kind: string, id: string, params: Record<string, unknown> = {}) => commitPreview(u(userId), pv(userId, actionType, kind, id, params).id);
 const failed = (p: ReturnType<typeof pv>) => p.checks.filter((c) => !c.ok).map((c) => c.label);
 const code = (fn: () => unknown) => { try { fn(); } catch (e) { expect(e).toBeInstanceOf(ActionError); return (e as ActionError).code; } return 'none'; };
 const ready = () => { const m = fleetMetrics(db(), u('U-OPS')); return `${m.ready.length}/${m.active.length}`; };
-const cands = (id: string) => { const d = db().rentalDemands.find((x) => x.id === id)!; return candidatesFor(db(), { customerId: d.customerId, siteId: d.siteId, typeId: d.typeId, modelIds: d.modelIds, start: d.start, end: d.end }); };
+const cands = (id: string) => { const d = db().rentalDemands.find((x) => x.id === id)!; return candidatesFor(db(), { customerId: d.customerId, siteId: d.siteId, typeId: d.typeId, modelIds: d.modelIds, start: d.start, end: d.end }, ALL); };
 const field = (code: string, extra: Record<string, unknown> = {}) => ({ scannedCode: code, condition: 'Visually normal, no damage seen', evidence: ['photo-1.jpg'], acknowledgedBy: 'Ramp lead (demo)',
   checklist: ['Unit ID label matches the assignment', 'Visible body and panels condition', 'Cables, hoses and connectors (visual)', 'Warning labels and lights present'].map((item) => ({ item, result: 'OK' })), ...extra });
 const submit = (userId: string, p: Record<string, unknown>) => go(userId, 'rnt_demand_submit', 'new', 'rental-demand', { quantity: 1, purpose: 'Test demand window', ...p });
@@ -56,7 +57,7 @@ describe('M12 pool, calendar and deterministic evaluator', () => {
   });
 
   it('awaiting release, unverified applicability, PM inside the window and transfer need are never Eligible', () => {
-    const b = candidatesFor(db(), { customerId: 'C-04', siteId: 'S-B', typeId: 'BLT', start: iso(4), end: iso(10) });
+    const b = candidatesFor(db(), { customerId: 'C-04', siteId: 'S-B', typeId: 'BLT', start: iso(4), end: iso(10) }, ALL);
     expect(b.blocked.find((x) => x.assetId === 'BLT-206')!.gates.find((g) => g.label === 'Technical readiness')!.state).toBe('Blocked');
     expect(cands('RD-005').eligible).toEqual([]); // PST-303 wrong model and unverified; PST-305 not approved for S-C
     const acu = cands('RD-004').conditional.find((x) => x.assetId === 'ACU-502')!;
@@ -64,9 +65,19 @@ describe('M12 pool, calendar and deterministic evaluator', () => {
     expect(cands('RD-003').conditional.map((x) => x.assetId)).toEqual(['BTT-103']);
   });
 
+  it('a site-scoped coordinator never sees units, holds or bookings at other sites', () => {
+    const r = invoke(u('U-SUP-B'), 'search_fleet_candidates', { demandId: 'RD-001' });
+    const seen = r.ok ? [...r.data.eligible, ...r.data.conditional, ...r.data.blocked].map((x: any) => x.assetId).concat(r.data.excludedNoRights) : [];
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((id: string) => db().assets.find((a) => a.id === id)!.siteId === 'S-B')).toBe(true);
+    expect(JSON.stringify(r.ok && r.data)).not.toContain('F-101'); // GPU-024's fault at S-A
+    expect(invoke(u('U-SUP-B'), 'search_fleet_candidates', { typeId: 'GPU', siteId: 'S-A' }).ok).toBe(false);
+    expect(failed(pv('U-SUP-B', 'rnt_reserve', 'rentalDemand', 'RD-001', { assetIds: ['GPU-024'], key: 'k-scope-1' }))).toContain('GPU-024: unit inside your site scope');
+  });
+
   it('adjacent intervals respect the configured turnaround buffer', () => {
     const r = db().rentals.find((x) => x.id === 'RNT-0017')!; // PBT-406 tomorrow
-    const ask = (s: number, e: number) => candidatesFor(db(), { customerId: 'C-01', siteId: 'S-A', typeId: 'PBT', start: new Date(new Date(r.end).getTime() + s * 60_000).toISOString(), end: new Date(new Date(r.end).getTime() + e * 60_000).toISOString() }).eligible.map((x) => x.assetId);
+    const ask = (s: number, e: number) => candidatesFor(db(), { customerId: 'C-01', siteId: 'S-A', typeId: 'PBT', start: new Date(new Date(r.end).getTime() + s * 60_000).toISOString(), end: new Date(new Date(r.end).getTime() + e * 60_000).toISOString() }, ALL).eligible.map((x) => x.assetId);
     expect(ask(0, 120)).toEqual([]); // exact next start: blocked by the 60 min buffer
     expect(ask(60, 180)).toEqual(['PBT-406']);
   });
@@ -212,7 +223,7 @@ describe('M12 extension and replacement', () => {
     expect(rentalState(db(), db().rentals.find((x) => x.id === 'RNT-0014')!)).toBe('Affected by fault');
     const plan = invoke(u('U-SUP-B'), 'draft_replacement_plan', { rentalId: 'RNT-0014' });
     expect(plan.ok && plan.data.options.map((o: any) => o.assetId)).toEqual(['BTT-103']);
-    expect(failed(pv('U-SUP-B', 'rnt_replace', 'rental', 'RNT-0014', { assetId: 'BTT-102', key: 'k-rpl-0' }))).toContain('Replacement unit is Eligible for the remaining interval');
+    expect(failed(pv('U-SUP-B', 'rnt_replace', 'rental', 'RNT-0014', { assetId: 'BTT-102', key: 'k-rpl-0' }))).toContain('Replacement unit inside your site scope'); // BTT-102 is at S-A, outside U-SUP-B's scope
     expect(failed(pv('U-SUP-B', 'rnt_replace', 'rental', 'RNT-0016', { assetId: 'BTT-103', key: 'k-rpl-x' }))).toContain('Assignment is on hire');
     const rep = go('U-SUP-B', 'rnt_replace', 'rental', 'RNT-0014', { assetId: 'BTT-103', key: 'k-rpl-1' }).resultRef;
     const orig = db().rentals.find((x) => x.id === 'RNT-0014')!;

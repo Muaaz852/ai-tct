@@ -84,7 +84,7 @@ export function RnDemand({ id }: { id: string }) {
   const d = db.rentalDemands.find((x) => x.id === id);
   if (!d || !demandVisible(db, user, d)) return <div className="page eq bd"><RnTabs current="rental/demand" /><Empty>Demand {id} not found in your scope.</Empty></div>;
   const p = demandProgress(db, d);
-  const c = candidatesFor(db, { customerId: d.customerId, siteId: d.siteId, typeId: d.typeId as EquipmentTypeId, modelIds: d.modelIds, start: d.start, end: d.end });
+  const c = candidatesFor(db, { customerId: d.customerId, siteId: d.siteId, typeId: d.typeId as EquipmentTypeId, modelIds: d.modelIds, start: d.start, end: d.end }, siteScope(user, db));
   const ex = explainCandidates(c, Math.max(1, p.remaining));
   const canAlloc = can(user.role, 'rental.allocate');
   const toggle = (a: string) => setPick(pick.includes(a) ? pick.filter((x) => x !== a) : [...pick, a]);

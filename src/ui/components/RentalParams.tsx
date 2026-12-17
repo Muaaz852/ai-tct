@@ -5,7 +5,7 @@ import type { DB } from '../../domain/types';
 type P = Record<string, unknown>;
 const toLocal = (iso: string) => (iso ? new Date(Date.parse(iso) + 3 * HOUR).toISOString().slice(0, 16) : '');
 /** Parameter fields for governed M12 rental actions. Field observations are never pre-filled. */
-export function RentalParams({ actionType, params, setParams, db, targetId }: { actionType: string; params: P; setParams: (p: P) => void; db: DB; targetId: string }) {
+export function RentalParams({ actionType, params, setParams, db, targetId, siteIds }: { actionType: string; params: P; setParams: (p: P) => void; db: DB; targetId: string; siteIds: string[] }) {
   const set = (k: string, v: unknown) => setParams({ ...params, [k]: v });
   const val = (k: string) => String(params[k] ?? '');
   const text = (label: string, k: string, ph = '', full = true) => <label className={full ? 'full' : ''}>{label}<input className="input" placeholder={ph} value={val(k)} onChange={(e) => set(k, e.target.value)} /></label>;
@@ -25,7 +25,7 @@ export function RentalParams({ actionType, params, setParams, db, targetId }: { 
     </div>;
     case 'rnt_replace': {
       const a = r && db.assets.find((x) => x.id === r.assetId);
-      const opts = r && a ? candidatesFor(db, { customerId: r.customerId, siteId: r.siteId ?? a.siteId, typeId: a.typeId, start: new Date(Math.max(nowMs(), ms(r.start))).toISOString(), end: r.end, excludeRentalIds: [r.id] }).eligible.filter((x) => x.assetId !== a.id) : [];
+      const opts = r && a ? candidatesFor(db, { customerId: r.customerId, siteId: r.siteId ?? a.siteId, typeId: a.typeId, start: new Date(Math.max(nowMs(), ms(r.start))).toISOString(), end: r.end, excludeRentalIds: [r.id] }, siteIds).eligible.filter((x) => x.assetId !== a.id) : [];
       return <div className="form-grid">
         {sel('Replacement unit (eligible only)', 'assetId', [['', opts.length ? 'Choose…' : 'No eligible unit'], ...opts.map((o) => [o.assetId, `${o.assetId} · score ${o.score}`] as [string, string])])}
         {text('Idempotency key', 'key', '', false)}
