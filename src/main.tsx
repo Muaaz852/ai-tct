@@ -26,6 +26,7 @@ import { QualityPage } from './ui/pages/quality';
 import { InventoryPage } from './ui/pages/inventory';
 import { PortalPage } from './ui/pages/portal';
 import { RentalPage } from './ui/pages/rental';
+import { ReportsPage } from './ui/pages/reports';
 import { CustomersPage } from './ui/pages/customers';
 import { PlanAssistant, PlanCalendar, PlanConflicts, PlanDispatch, PlanHistory, PlanMyShift, PlanOverview, PlanResources, PlanRoster } from './ui/pages/planning';
 import { WoAssigned, WoBlockers, WoBoard, WoHistory, WoList, WoNewJob, WoOverview, WoReviews, WoTemplates, WoWorkspace } from './ui/pages/workorders';
@@ -141,6 +142,7 @@ function App() {
     if (current.id === 'M10') return <CustomersPage sub={sub} />;
     if (current.id === 'M11') return <PortalPage sub={sub} />;
     if (current.id === 'M12') return <RentalPage sub={sub} />;
+    if (current.id === 'M13') return <ReportsPage sub={sub} />;
     if (current.id !== 'M01') return <PendingModule m={current} />;
     if (technician) return <TechnicianHome />;
     if (sub === 'operations-queue') return <QueuePage />;

@@ -15,6 +15,7 @@ import { extendWithM09 } from './seed-inventory';
 import { extendWithM10 } from './seed-customers';
 import { extendWithM11 } from './seed-portal';
 import { extendWithM12 } from './seed-rental';
+import { extendWithM13 } from './seed-reporting';
 import { syncCommitments } from '../domain/customers';
 
 const KEY = 'tct-gse-demo:db';
@@ -37,7 +38,8 @@ function load(): DB {
       if (parsed.schemaVersion === 18) { setClock(parsed.clockMs); extendWithM09(parsed); parsed.schemaVersion = 19; }
       if (parsed.schemaVersion === 19) { setClock(parsed.clockMs); extendWithM10(parsed); parsed.schemaVersion = 20; }
       if (parsed.schemaVersion === 20) { setClock(parsed.clockMs); extendWithM11(parsed); parsed.schemaVersion = 21; }
-      if (parsed.schemaVersion === 21) { setClock(parsed.clockMs); extendWithM12(parsed); parsed.schemaVersion = SCHEMA_VERSION; }
+      if (parsed.schemaVersion === 21) { setClock(parsed.clockMs); extendWithM12(parsed); parsed.schemaVersion = 22; }
+      if (parsed.schemaVersion === 22) { setClock(parsed.clockMs); extendWithM13(parsed); parsed.schemaVersion = SCHEMA_VERSION; }
       if (parsed.schemaVersion === SCHEMA_VERSION) {
         setClock(parsed.clockMs);
         return parsed;

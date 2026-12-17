@@ -22,13 +22,14 @@ import { extendWithM09 } from './seed-inventory';
 import { extendWithM10 } from './seed-customers';
 import { extendWithM11 } from './seed-portal';
 import { extendWithM12 } from './seed-rental';
+import { extendWithM13 } from './seed-reporting';
 import type {
   Asset, Availability, AutomationRule, AutomationRun, Customer, DB, DowntimeEvent, EquipmentTypeId, Fault, HoldReason, KnowledgeDoc, Notification, Part,
   PartRequest, PMInstance, PMPolicy, PMSchedule, Priority, QualityReview, ServiceRecord, SLAPolicy, Site, StockLevel, Technician, TelemetryEvent, User,
   WOStatus, WOType, WorkOrder,
 } from '../domain/types';
 
-export const SCHEMA_VERSION = 22;
+export const SCHEMA_VERSION = 23;
 
 const sites: Site[] = [
   { id: 'S-A', code: 'DSA', name: 'Demo Site A', region: 'Central region (fictional)', timezone: 'Asia/Riyadh', workshopName: 'Workshop A1' },
@@ -488,6 +489,7 @@ export function buildSeed(realAnchorMs: number): DB {
     calendars: [], agreements: [], agreementAuthorities: [], customerSites: [], assetServices: [], contacts: [], commitmentInstances: [], commitmentEvents: [], clockPauses: [], serviceEscalations: [], commDrafts: [],
     portalMemberships: [], caseMessages: [], publications: [], feedback: [],
     rentalDemands: [], rentalEligibility: [], handovers: [],
+    reportRuns: [], reportTemplates: [], reportRevisions: [], reportSchedules: [],
   };
   extendWithM02(db);
   extendWithM03(db);
@@ -500,6 +502,7 @@ export function buildSeed(realAnchorMs: number): DB {
   extendWithM10(db);
   extendWithM11(db);
   extendWithM12(db);
+  extendWithM13(db);
   return db;
 }
 

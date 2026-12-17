@@ -1144,7 +1144,8 @@ export type ActionType = 'create_work_order_draft' | 'acknowledge_exception' | '
   // M11 customer portal
   | 'portal_request_submit' | 'portal_reply' | 'portal_feedback' | 'portal_clarify' | 'portal_publish' | 'portal_withdraw_decide'
   // M12 rental and fleet availability
-  | 'rnt_demand_submit' | 'rnt_demand_review' | 'rnt_reserve' | 'rnt_cancel' | 'rnt_handover' | 'rnt_return' | 'rnt_return_review' | 'rnt_extend' | 'rnt_replace';
+  | 'rnt_demand_submit' | 'rnt_demand_review' | 'rnt_reserve' | 'rnt_cancel' | 'rnt_handover' | 'rnt_return' | 'rnt_return_review' | 'rnt_extend' | 'rnt_replace'
+  | 'rpt_template' | 'rpt_revision' | 'rpt_approve' | 'rpt_publish' | 'rpt_revoke' | 'rpt_schedule' | 'rpt_schedule_run';
 export interface ActionPreviewRecord {
   id: ID;
   actionType: ActionType;
@@ -1232,7 +1233,11 @@ export type RecordKind =
   | 'publication'
   | 'caseMessage'
   | 'rental'
-  | 'rentalDemand';
+  | 'rentalDemand'
+  | 'reportRun'
+  | 'reportRevision'
+  | 'reportSchedule'
+  | 'reportTemplate';
 
 export type ModuleId =
   | 'M01' | 'M02' | 'M03' | 'M04' | 'M05' | 'M06' | 'M07' | 'M08' | 'M09'
@@ -1401,6 +1406,10 @@ export interface DB {
   rentalDemands: RentalDemand[];
   rentalEligibility: RentalEligibility[];
   handovers: HandoverRecord[];
+  reportRuns: ReportRun[];
+  reportTemplates: ReportTemplate[];
+  reportRevisions: ReportRevision[];
+  reportSchedules: ReportSchedule[];
   counters: Record<string, number>;
   idempotency: Record<string, { at: ISO; resultRef: string }>;
 }
@@ -1487,3 +1496,27 @@ export interface ReportPublication {
   publishedBy?: ID; publishedAt?: ISO; revokedBy?: ID; revokedAt?: ISO; revokeReason?: string; version: number;
 }
 export interface CustomerFeedback { id: ID; reportId: ID; userId: ID; customerId: ID; rating: 1 | 2 | 3 | 4 | 5; reason: string; comment?: string; at: ISO }
+
+// ---------- M13 reporting ----------
+export type ReportGroupBy = 'none' | 'site' | 'type' | 'customer';
+/** Typed report query: only catalog metric ids, allowed dimensions and authorized sites. Dates are Riyadh calendar days, inclusive in the UI, half-open in calculation. */
+export interface ReportQuerySpec { templateId: ID; metricIds: string[]; groupBy: ReportGroupBy; siteIds: ID[]; typeId?: EquipmentTypeId; customerId?: ID; from: string; to: string }
+export interface ReportRow { metricId: string; version: number; group: string; groupLabel: string; value: number | null; num?: number; den?: number; sample?: number; unit: string; refs: ID[]; note?: string }
+export interface ReportRun {
+  id: ID; title: string; templateId: ID; spec: ReportQuerySpec; calc: Record<string, number>; requestedBy: ID; via: 'UI' | 'MCP' | 'Automation';
+  generatedAt: ISO; asOf: ISO; periodLabel: string; rows: ReportRow[]; warnings: string[]; status: 'Complete' | 'Needs review'; checksum: string;
+  freshness: string; customerSafe: boolean; rerunOf?: ID; scheduleId?: ID; periodKey?: string;
+}
+export interface ReportTemplate {
+  id: ID; name: string; description: string; audience: 'Internal' | 'Customer-safe'; metricIds: string[]; groupBy: ReportGroupBy; period: 'today' | '7d' | '30d';
+  ownerId: ID; status: 'Draft' | 'Archived'; version: number; createdAt: ISO; idempotencyKey?: string;
+}
+export interface ReportRevision {
+  id: ID; runId: ID; revision: number; narrative: string; aiDrafted: boolean; audience: 'Internal' | 'Customer'; customerId?: ID;
+  state: 'Draft' | 'Approved' | 'Published' | 'Revoked'; draftedBy: ID; draftedAt: ISO; approvedBy?: ID; approvedAt?: ISO;
+  publishedBy?: ID; publishedAt?: ISO; revokedBy?: ID; revokedAt?: ISO; revokeReason?: string; version: number; history: { at: ISO; by: ID; note: string }[];
+}
+export interface ReportSchedule {
+  id: ID; name: string; templateId: ID; cadence: 'Daily' | 'Weekly' | 'Monthly'; siteIds: ID[]; reviewerRole: RoleId; state: 'Active' | 'Paused';
+  createdBy: ID; createdAt: ISO; runs: { periodKey: string; runId: ID; at: ISO }[]; version: number; history: { at: ISO; by: ID; note: string }[];
+}

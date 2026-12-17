@@ -2,6 +2,9 @@ import { Bell, Download, FileText, Inbox, MessageSquare, PlusCircle, Sparkles, T
 import { useEffect, useMemo, useState } from 'react';
 import { fmtDateTime } from '../../../domain/clock';
 import { customerRentalView } from '../../../domain/rental';
+import { customerReports } from '../../../domain/reporting';
+import { exportRun } from '../../../services/reporting';
+import { toActionError } from '../../../services/errors';
 import { membershipOf, PORTAL_STEPS, portalAssets, portalInbox, portalReports, portalRequests, portalStatus, type PortalStatus } from '../../../domain/portal';
 import type { FaultReport, PortalRequestType } from '../../../domain/types';
 import { invoke } from '../../../ai/mcp';
@@ -39,6 +42,20 @@ function RentalsCard() {
   </section>;
 }
 
+/** M13: approved, published service reports for this account only. Revoked reports disappear; downloads re-check access. */
+function ServiceReportsCard() {
+  const { db, user, m } = useMember();
+  const { toast } = useApp();
+  if (!m) return null;
+  const list = customerReports(db, m.customerId, m.siteIds);
+  const get = (runId: string, revId: string) => { try { const f = exportRun(user, runId, 'pdf', revId); const url = URL.createObjectURL(new Blob([f.content], { type: f.mime })); const a = document.createElement('a'); a.href = url; a.download = f.filename; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); } catch (e) { toast('err', toActionError(e).message); } };
+  return <section className="card" aria-label="Service summary reports"><div className="card-title">Service summary reports</div>
+    {list.length ? <ul className="blist">{list.map(({ v, run }) => <li key={v.id}><span><b>{run.title}</b><div className="faint" style={{ fontSize: 11.5 }}>{run.periodLabel} · published {fmtDateTime(v.publishedAt)}</div>
+      <div style={{ fontSize: 12.5, whiteSpace: 'pre-line', marginTop: 4 }}>{v.narrative}</div></span><button className="btn sm" onClick={() => get(run.id, v.id)}><Download size={13} /> PDF</button></li>)}</ul> : <Empty>No published reports yet.</Empty>}
+    <p className="faint" style={{ fontSize: 11 }}>Approved by TCT before publication. Figures cover equipment serviced for your account at your authorized sites (demo data).</p>
+  </section>;
+}
+
 export function PtHome() {
   const { db, user, m } = useMember();
   if (!m) return <NoMembership />;
@@ -70,6 +87,7 @@ export function PtHome() {
           <a className="btn sm ghost" href="#customer-portal/updates">All updates</a>
         </section>
         <RentalsCard />
+        <ServiceReportsCard />
       </div>
     </div>
   );
@@ -295,7 +313,7 @@ export function PtUpdates() {
   if (!m) return <NoMembership />;
   const rows = portalInbox(db, user);
   const unread = rows.filter((n) => !n.read).map((n) => n.id);
-  const href = (n: typeof rows[number]) => n.link?.kind === 'report' ? `#customer-portal/request/${n.link.id}` : n.link?.kind === 'publication' ? '#customer-portal/reports' : undefined;
+  const href = (n: typeof rows[number]) => n.link?.kind === 'report' ? `#customer-portal/request/${n.link.id}` : n.link?.kind === 'publication' ? '#customer-portal/reports' : n.link?.kind === 'reportRevision' ? '#customer-portal' : undefined;
   return (
     <div className="page eq bd">
       <PtStrip />

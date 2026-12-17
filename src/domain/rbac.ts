@@ -101,6 +101,11 @@ export type Permission =
   | 'quality.release'
   | 'quality.hold'
   | 'quality.admin'
+  | 'report.view'
+  | 'report.build'
+  | 'report.approve'
+  | 'report.publish'
+  | 'report.schedule'
   | 'inv.view'
   | 'inv.stores'
   | 'inv.approve'
@@ -207,6 +212,12 @@ const PERMS: Record<Permission, RoleId[]> = {
   'rental.allocate': ['ops_manager', 'supervisor'],
   'rental.field': ['ops_manager', 'supervisor', 'technician'],
   'rental.review': ['maint_manager', 'supervisor', 'quality'],
+  // M13: reporting. Row access still comes from site scope and each metric's own permission; approval/publication are delegated managers.
+  'report.view': ['ops_manager', 'maint_manager', 'supervisor', 'planner', 'storekeeper', 'quality', 'admin'],
+  'report.build': ['ops_manager', 'maint_manager', 'supervisor', 'planner', 'storekeeper', 'quality', 'admin'],
+  'report.approve': ['ops_manager', 'maint_manager'],
+  'report.publish': ['ops_manager', 'maint_manager'],
+  'report.schedule': ['ops_manager', 'maint_manager', 'admin'],
 };
 
 export function can(role: RoleId, perm: Permission): boolean {

@@ -14,6 +14,7 @@ import {
 } from '../../domain/metrics';
 import { inScope, ROLES } from '../../domain/rbac';
 import { customerSiteIds, statusOf } from '../../domain/customers';
+import { runVisible } from '../../domain/reporting';
 import type { Availability, DB, RecordRef, WorkOrder, WOStatus } from '../../domain/types';
 import { AVAILABILITY_ORDER } from '../../domain/workflow';
 import { useApp, useDb } from '../app-state';
@@ -28,7 +29,7 @@ export const KIND_LABEL: Record<RecordRef['kind'], string> = {
   pmPolicy: 'PM policy', pmEnrollment: 'PM enrollment', pmProposal: 'PM slot proposal', pmException: 'PM exception', pmRun: 'PM automation run', pmCompletion: 'PM completion',
   plan: 'Plan version', planSlot: 'Planned slot', rosterException: 'Roster exception', inspection: 'Inspection', hold: 'Equipment hold', release: 'Release record',
   part: 'Part', reservation: 'Reservation', invTransfer: 'Stock transfer', purchaseRequest: 'Internal purchase request', stockCount: 'Stock count', bucket: 'Stock bucket', movement: 'Stock movement',
-  site: 'Site', commitment: 'Service commitment', agreement: 'Agreement version', contact: 'Customer contact', commDraft: 'Customer update draft', publication: 'Customer report publication', caseMessage: 'Case message', rental: 'Rental', rentalDemand: 'Rental demand',
+  site: 'Site', commitment: 'Service commitment', agreement: 'Agreement version', contact: 'Customer contact', commDraft: 'Customer update draft', publication: 'Customer report publication', caseMessage: 'Case message', rental: 'Rental', rentalDemand: 'Rental demand', reportRun: 'Report run', reportRevision: 'Report revision', reportSchedule: 'Report schedule', reportTemplate: 'Report template',
 };
 
 export function recordTitle(db: DB, r: RecordRef): string {
@@ -83,6 +84,7 @@ function useGuard(r: RecordRef): string | null {
 
 export function RecordDetail({ r }: { r: RecordRef }) {
   const db = useDb();
+  const { user } = useApp();
   const denied = useGuard(r);
   if (denied) return <Denied why={denied} />;
   switch (r.kind) {
@@ -115,6 +117,12 @@ export function RecordDetail({ r }: { r: RecordRef }) {
       const t = db.telemetry.find((x) => x.id === r.id);
       if (!t) return <Empty>Event not found.</Empty>;
       return <div className="facts"><Fact l="Source">{t.source} (simulated)</Fact><Fact l="External ID">{t.externalId}</Fact><Fact l="Asset"><RefChip r={{ kind: 'asset', id: t.assetId }} /></Fact><Fact l="Message">{t.code} {t.message}</Fact><Fact l="Occurred">{fmtDateTime(t.occurredAt)}</Fact><Fact l="Received">{fmtDateTime(t.receivedAt)}</Fact></div>;
+    }
+    case 'reportRun': case 'reportRevision': {
+      const runId = r.kind === 'reportRun' ? r.id : db.reportRevisions.find((v) => v.id === r.id)?.runId;
+      const run = db.reportRuns.find((x) => x.id === runId);
+      if (!run || !runVisible(db, user, run)) return <Empty>Report not found in your scope.</Empty>;
+      return <div className="facts"><Fact l="Report">{run.title}</Fact><Fact l="Period">{run.periodLabel}</Fact><Fact l="Status">{run.status}</Fact><Fact l="Open"><a className="btn sm" href={`#reports/run/${run.id}`}>Open {run.id}</a></Fact></div>;
     }
     default: return <Empty>{KIND_LABEL[r.kind]} {r.id}: detail is delivered in a later module.</Empty>;
   }

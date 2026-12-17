@@ -35,7 +35,7 @@ beforeEach(() => { store._replace(buildSeed(Date.now())); setClock(store.get().c
 
 describe('M12 pool, calendar and deterministic evaluator', () => {
   it('keeps readiness 32/40 and derives a separate approved rental pool', () => {
-    expect(db().schemaVersion).toBe(22);
+    expect(db().schemaVersion).toBeGreaterThanOrEqual(22);
     const m = fleetMetrics(db(), u('U-OPS'));
     expect(ready()).toBe('32/40');
     expect(m.pool.length).toBe(14);
